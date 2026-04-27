@@ -1,6 +1,6 @@
 import pytest
 
-from app.services.broadcast_service import BroadcastService
+from app.api.services.broadcast_service import BroadcastService
 
 
 class FakeMaxClient:

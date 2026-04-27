@@ -8,13 +8,13 @@ System_Ext(max_api, "MAX Platform API", "platform-api.max.ru")
 System_Ext(config, "Конфигурация окружения", ".env / environment variables")
 
 System_Boundary(bot_system, "MAX Broadcast Bot System") {
-  Container(bot_app, "Bot Application", "Python 3.11, FastAPI, Uvicorn, Dishka, httpx, SQLAlchemy, structlog", "ASGI-приложение: health endpoint, startup lifecycle, стартовая рассылка, rate limiting, MAX API client, DI")
+  Container(bot_app, "Bot Application", "Python 3.11, Poetry, FastAPI, Uvicorn, Dishka, httpx, SQLAlchemy, structlog", "ASGI-приложение: health endpoint, startup lifecycle, стартовая рассылка, rate limiting, MAX API client, DI")
   ContainerDb(postgres, "PostgreSQL", "postgres:16-alpine", "Таблица broadcast_logs с журналом попыток отправки")
   Container(redis, "Redis", "redis:7-alpine", "Поднят в docker-compose и зарегистрирован в DI; текущая бизнес-логика не использует")
 }
 
 Rel(bot_app, max_api, "Получает чаты и отправляет стартовые сообщения", "HTTPS JSON: GET /chats, POST /messages")
-Rel(bot_app, postgres, "Создает/актуализирует схему и пишет журнал отправок", "SQLAlchemy asyncpg")
+Rel(bot_app, postgres, "Создает/актуализирует схему и пишет журнал отправок", "SQLAlchemy asyncpg; broadcast_logs")
 Rel(bot_app, redis, "Создает DI-managed Redis client, без текущих бизнес-вызовов", "redis-py asyncio")
 Rel(bot_app, config, "Читает настройки запуска и секреты", ".env/env")
 

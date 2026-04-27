@@ -1,7 +1,7 @@
 import httpx
 
 from app.bot.client import MaxApiClient
-from app.dto.broadcast import BroadcastResultDTO
+from app.api.dto.broadcast import BroadcastResultDTO
 from app.repositories.broadcast_repository import BroadcastRepository
 from app.utils.rate_limiter import SimpleRateLimiter
 

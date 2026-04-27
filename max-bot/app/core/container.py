@@ -1,13 +1,16 @@
 from collections.abc import AsyncIterator
 
 from dishka import Provider, Scope, make_async_container, provide
+from dishka.integrations.fastapi import FastapiProvider
 from redis.asyncio import Redis
-from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker, create_async_engine
+from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
 from app.bot.client import MaxApiClient
-from app.config import Settings
+from app.core.config import Settings
+from app.core.database import get_session
+from app.core.db_helper import db_helper
 from app.repositories.broadcast_repository import BroadcastRepository
-from app.services.broadcast_service import BroadcastService
+from app.api.services.broadcast_service import BroadcastService
 from app.utils.rate_limiter import SimpleRateLimiter
 
 
@@ -28,22 +31,16 @@ class AppProvider(Provider):
         return Settings()
 
     @provide(scope=Scope.APP)
-    def provide_engine(self, settings: Settings) -> AsyncEngine:
-        """PostgreSQL engine живет на уровне приложения и переиспользует пул соединений."""
+    def provide_engine(self) -> AsyncEngine:
+        """PostgreSQL engine создается в `app.core.db_helper` и переиспользует пул соединений."""
 
-        return create_async_engine(settings.database_url, pool_pre_ping=True)
-
-    @provide(scope=Scope.APP)
-    def provide_session_maker(self, engine: AsyncEngine) -> async_sessionmaker[AsyncSession]:
-        """Фабрика сессий отделяет долгоживущий engine от request-scoped транзакций."""
-
-        return async_sessionmaker(engine, expire_on_commit=False)
+        return db_helper.engine
 
     @provide(scope=Scope.REQUEST)
-    async def provide_session(self, maker: async_sessionmaker[AsyncSession]) -> AsyncIterator[AsyncSession]:
-        """Сессия БД создается на один logical request и закрывается автоматически."""
+    async def provide_session(self) -> AsyncIterator[AsyncSession]:
+        """Сессия БД создается через `app.core.database.get_session()`."""
 
-        async with maker() as session:
+        async for session in get_session():
             yield session
 
     @provide(scope=Scope.APP)
@@ -98,4 +95,4 @@ class AppProvider(Provider):
 def create_container():
     """Создает корневой async DI-контейнер приложения."""
 
-    return make_async_container(AppProvider())
+    return make_async_container(AppProvider(), FastapiProvider())

@@ -4,7 +4,7 @@ title MAX Broadcast Bot - Class Diagram
 skinparam classAttributeIconSize 0
 skinparam linetype ortho
 
-package "app.config" {
+package "app.core.config" {
   class Settings {
     +max_token: str
     +log_level: str
@@ -31,6 +31,26 @@ package "app.core.container" {
   }
 }
 
+package "app.core.base" {
+  abstract class Base {
+    +primary_key: int
+    +created_at: datetime
+    +updated_at: datetime
+    {static} +__tablename__(): str
+  }
+}
+
+package "app.core.db_helper" {
+  class DatabaseHelper {
+    +engine: AsyncEngine
+    +session_factory: async_sessionmaker
+  }
+}
+
+package "app.core.exceptions" {
+  class NotFoundException
+}
+
 package "app.bot.client" {
   class MaxApiClient {
     -_client: httpx.AsyncClient
@@ -40,7 +60,13 @@ package "app.bot.client" {
   }
 }
 
-package "app.services.broadcast_service" {
+package "app.api.routers.broadcast_router" {
+  class BroadcastRouter <<APIRouter>> {
+    +trigger_startup_broadcast(service): BroadcastResultDTO
+  }
+}
+
+package "app.api.services.broadcast_service" {
   class BroadcastService {
     -_client: MaxApiClient
     -_limiter: SimpleRateLimiter
@@ -51,30 +77,48 @@ package "app.services.broadcast_service" {
   }
 }
 
+package "app.repositories.interfaces" {
+  interface IRepository<T> {
+    +get_by_id(session, primary_key, raise_if_not_found): T | None
+    +get_all(session, relations, order_by, order_desc): list<T>
+    +create(session, **kwargs): T
+    +update(session, primary_key, **kwargs): T | None
+    +delete(session, primary_key): bool
+    +exists(session, conditions): bool
+    +count(session, filters): int
+  }
+}
+
+package "app.repositories.base_repository" {
+  class BaseRepository<T> {
+    +model: type<T>
+    +get_by_id(session, primary_key, raise_if_not_found): T | None
+    +create(session, **kwargs): T
+    +update(session, primary_key, **kwargs): T | None
+    +delete(session, primary_key): bool
+  }
+}
+
 package "app.repositories.broadcast_repository" {
   class BroadcastRepository {
     -_session: AsyncSession
     +add_log(initiated_by: int, chat_id: int, text: str, sent: int, failed: int, source: str): BroadcastLog
-    +list_logs(limit: int = 50): list[BroadcastLog]
+    +list_logs(limit: int = 50): list<BroadcastLog>
   }
 }
 
-package "app.db" {
-  abstract class Base
-
+package "app.models.models" {
   class BroadcastLog {
-    +id: int
     +initiated_by: int
     +chat_id: int
     +text: str
     +sent: int
     +failed: int
     +source: str
-    +created_at: datetime
   }
 }
 
-package "app.dto.broadcast" {
+package "app.api.dto.broadcast" {
   class BroadcastResultDTO {
     +sent: int
     +failed: int
@@ -90,6 +134,9 @@ package "app.utils.rate_limiter" {
 }
 
 BroadcastLog --|> Base
+BaseRepository ..|> IRepository
+BroadcastRepository --|> BaseRepository
+NotFoundException --|> Exception
 
 AppProvider ..> Settings : creates
 AppProvider ..> MaxApiClient : creates
@@ -97,11 +144,14 @@ AppProvider ..> SimpleRateLimiter : creates
 AppProvider ..> BroadcastRepository : creates
 AppProvider ..> BroadcastService : creates
 
+DatabaseHelper ..> Settings : uses database_url
 MaxApiClient ..> Settings : uses API config
+BroadcastRouter ..> BroadcastService : FromDishka
 BroadcastService *-- MaxApiClient
 BroadcastService *-- SimpleRateLimiter
 BroadcastService *-- BroadcastRepository
 BroadcastService ..> BroadcastResultDTO : returns
+BaseRepository ..> NotFoundException : raises
 BroadcastRepository ..> BroadcastLog : persists
 
 @enduml
