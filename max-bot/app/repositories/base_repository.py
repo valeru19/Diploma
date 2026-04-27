@@ -21,9 +21,8 @@ class BaseRepository(IRepository[T], Generic[T]):
     дополнительные методы (пагинация, поиск, массовые операции),
     которые не входят в минимальный контракт IRepository.
 
-    Конкретные репозитории наследуют этот класс:
-        class BroadcastRepository(BaseRepository[BroadcastLog])
-    и получают всё бесплатно, добавляя только специфичные методы.
+    Конкретные репозитории получают экземпляр этого класса через интерфейс
+    IRepository[T] и делегируют ему общие CRUD-операции.
     """
     def __init__(self, model: type[T]):
         self.model = model

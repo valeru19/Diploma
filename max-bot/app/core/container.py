@@ -9,8 +9,11 @@ from app.bot.client import MaxApiClient
 from app.core.config import Settings
 from app.core.database import get_session
 from app.core.db_helper import db_helper
-from app.repositories.broadcast_repository import BroadcastRepository
 from app.api.services.broadcast_service import BroadcastService
+from app.models.models import BroadcastLog
+from app.repositories.base_repository import BaseRepository
+from app.repositories.broadcast_repository import BroadcastRepository
+from app.repositories.interfaces import IRepository
 from app.utils.rate_limiter import SimpleRateLimiter
 
 
@@ -55,10 +58,20 @@ class AppProvider(Provider):
         return Redis.from_url(settings.redis_url, decode_responses=False)
 
     @provide(scope=Scope.REQUEST)
-    def provide_broadcast_repository(self, session: AsyncSession) -> BroadcastRepository:
+    def provide_broadcast_base_repository(self) -> IRepository[BroadcastLog]:
+        """Общая CRUD-реализация для BroadcastLog, скрытая за IRepository."""
+
+        return BaseRepository(BroadcastLog)
+
+    @provide(scope=Scope.REQUEST)
+    def provide_broadcast_repository(
+        self,
+        session: AsyncSession,
+        repository: IRepository[BroadcastLog],
+    ) -> BroadcastRepository:
         """Repository-нода изолирует SQLAlchemy ORM от сервисного слоя."""
 
-        return BroadcastRepository(session=session)
+        return BroadcastRepository(session=session, repository=repository)
 
     @provide(scope=Scope.APP)
     def provide_max_client(self, settings: Settings) -> MaxApiClient:

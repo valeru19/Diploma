@@ -135,7 +135,7 @@ package "app.utils.rate_limiter" {
 
 BroadcastLog --|> Base
 BaseRepository ..|> IRepository
-BroadcastRepository --|> BaseRepository
+BroadcastRepository ..|> IRepository
 NotFoundException --|> Exception
 
 AppProvider ..> Settings : creates
@@ -151,6 +151,7 @@ BroadcastService *-- MaxApiClient
 BroadcastService *-- SimpleRateLimiter
 BroadcastService *-- BroadcastRepository
 BroadcastService ..> BroadcastResultDTO : returns
+BroadcastRepository o-- IRepository : delegates CRUD
 BaseRepository ..> NotFoundException : raises
 BroadcastRepository ..> BroadcastLog : persists
 
