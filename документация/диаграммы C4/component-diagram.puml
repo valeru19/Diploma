@@ -1,0 +1,43 @@
+@startuml
+!include https://raw.githubusercontent.com/plantuml-stdlib/C4-PlantUML/master/C4_Component.puml
+LAYOUT_WITH_LEGEND()
+
+title MAX Broadcast Bot - Component Diagram
+
+Container_Boundary(bot_app, "Bot Application") {
+  Component(main, "FastAPI composition root", "app/main.py", "Создает DI-контейнер, настраивает логирование, готовит БД, запускает стартовую рассылку и отдаёт /health")
+  Component(di, "Dishka AppProvider", "app/core/container.py", "Собирает Settings, AsyncEngine, Redis, MAX API client, rate limiter, repository и service")
+  Component(settings, "Settings", "app/config.py", "Читает .env и переменные окружения")
+  Component(service, "BroadcastService", "app/services/broadcast_service.py", "Получает чаты, извлекает chat_id, отправляет стартовый текст и агрегирует sent/failed")
+  Component(client, "MaxApiClient", "app/bot/client.py", "HTTP-адаптер MAX API: GET /chats, POST /messages")
+  Component(limiter, "SimpleRateLimiter", "app/utils/rate_limiter.py", "Ограничивает частоту исходящих запросов")
+  Component(repo, "BroadcastRepository", "app/repositories/broadcast_repository.py", "Пишет и читает журнал попыток отправки")
+  Component(model, "BroadcastLog ORM model", "app/db/models.py", "SQLAlchemy-модель таблицы broadcast_logs")
+  Component(dto, "BroadcastResultDTO", "app/dto/broadcast.py", "DTO агрегированного результата отправки")
+  Component(logger, "Logging", "app/utils/logger.py", "Настраивает structlog JSON-логи")
+}
+
+System_Ext(max_api, "MAX Platform API", "platform-api.max.ru")
+ContainerDb(postgres, "PostgreSQL", "broadcast_logs")
+Container(redis, "Redis", "Зарегистрирован в DI, пока не используется")
+System_Ext(env, "Environment/.env", "MAX_TOKEN, DATABASE_URL, REDIS_URL и другие настройки")
+
+Rel(main, di, "Создает контейнер и получает зависимости")
+Rel(main, settings, "Читает log level и текст стартовой рассылки")
+Rel(main, logger, "Настраивает логирование")
+Rel(main, service, "Запускает broadcast_startup_message()")
+Rel(di, settings, "Создает из окружения")
+Rel(di, redis, "Создает Redis client")
+Rel(di, client, "Передает MAX настройки")
+Rel(di, repo, "Передает AsyncSession")
+Rel(di, service, "Собирает use-case")
+Rel(service, client, "get_chats(), send_chat_message()")
+Rel(service, limiter, "Ждет перед отправкой")
+Rel(service, repo, "Сохраняет результат попытки")
+Rel(service, dto, "Возвращает sent/failed")
+Rel(repo, model, "Создает сущности журнала")
+Rel(repo, postgres, "commit/refresh", "SQLAlchemy async")
+Rel(client, max_api, "HTTPS JSON")
+Rel(settings, env, "Читает значения")
+
+@enduml

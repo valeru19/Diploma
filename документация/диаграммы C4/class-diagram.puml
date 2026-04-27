@@ -1,0 +1,107 @@
+@startuml
+title MAX Broadcast Bot - Class Diagram
+
+skinparam classAttributeIconSize 0
+skinparam linetype ortho
+
+package "app.config" {
+  class Settings {
+    +max_token: str
+    +log_level: str
+    +max_api_base_url: str
+    +max_request_timeout: float
+    +max_broadcast_rps: float
+    +startup_broadcast_text: str
+    +redis_url: str
+    +database_url: str
+  }
+}
+
+package "app.core.container" {
+  class AppProvider {
+    +provide_settings(): Settings
+    +provide_engine(settings): AsyncEngine
+    +provide_session_maker(engine): async_sessionmaker
+    +provide_session(maker): AsyncIterator
+    +provide_redis(settings): Redis
+    +provide_broadcast_repository(session): BroadcastRepository
+    +provide_max_client(settings): MaxApiClient
+    +provide_rate_limiter(settings): SimpleRateLimiter
+    +provide_broadcast_service(client, limiter, repository): BroadcastService
+  }
+}
+
+package "app.bot.client" {
+  class MaxApiClient {
+    -_client: httpx.AsyncClient
+    +get_chats(): dict
+    +send_chat_message(chat_id: int, text: str): dict
+    +aclose(): None
+  }
+}
+
+package "app.services.broadcast_service" {
+  class BroadcastService {
+    -_client: MaxApiClient
+    -_limiter: SimpleRateLimiter
+    -_repository: BroadcastRepository
+    +broadcast_to_chat(initiated_by: int, chat_id: int, text: str, source: str): BroadcastResultDTO
+    +broadcast_startup_message(text: str): BroadcastResultDTO
+    {static} -_extract_chat_id(item: dict): int | None
+  }
+}
+
+package "app.repositories.broadcast_repository" {
+  class BroadcastRepository {
+    -_session: AsyncSession
+    +add_log(initiated_by: int, chat_id: int, text: str, sent: int, failed: int, source: str): BroadcastLog
+    +list_logs(limit: int = 50): list[BroadcastLog]
+  }
+}
+
+package "app.db" {
+  abstract class Base
+
+  class BroadcastLog {
+    +id: int
+    +initiated_by: int
+    +chat_id: int
+    +text: str
+    +sent: int
+    +failed: int
+    +source: str
+    +created_at: datetime
+  }
+}
+
+package "app.dto.broadcast" {
+  class BroadcastResultDTO {
+    +sent: int
+    +failed: int
+  }
+}
+
+package "app.utils.rate_limiter" {
+  class SimpleRateLimiter {
+    -_interval: float
+    -_last_request_at: float
+    +wait(): None
+  }
+}
+
+BroadcastLog --|> Base
+
+AppProvider ..> Settings : creates
+AppProvider ..> MaxApiClient : creates
+AppProvider ..> SimpleRateLimiter : creates
+AppProvider ..> BroadcastRepository : creates
+AppProvider ..> BroadcastService : creates
+
+MaxApiClient ..> Settings : uses API config
+BroadcastService *-- MaxApiClient
+BroadcastService *-- SimpleRateLimiter
+BroadcastService *-- BroadcastRepository
+BroadcastService ..> BroadcastResultDTO : returns
+BroadcastRepository ..> BroadcastLog : persists
+
+@enduml

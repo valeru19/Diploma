@@ -2,23 +2,19 @@
 !include https://raw.githubusercontent.com/plantuml-stdlib/C4-PlantUML/master/C4_Context.puml
 LAYOUT_WITH_LEGEND()
 
-title MAX Broadcast Bot - Context Diagram (based on approved scheme)
+title MAX Broadcast Bot - Context Diagram
 
-Person(admin, "Администратор", "Пользователь MAX (user_id), управляет ботом через ЛС")
-System(bot, "MAX Broadcast Bot", "Python 3.11+, maxapi, FastAPI")
+Person(user, "Участники бесед MAX", "Пользователи и групповые чаты, куда добавлен бот")
+System(bot, "MAX Broadcast Bot", "Python 3.11, FastAPI/Uvicorn", "При старте получает список чатов, отправляет стартовое сообщение и пишет журнал попыток")
 System_Ext(max_api, "MAX Platform API", "platform-api.max.ru")
-System_Ext(nginx, "Nginx + SSL", "Reverse proxy, HTTPS webhook endpoint")
-System_Ext(filesystem, "Файловая система", ".env, конфигурация, логи")
-System_Ext(storage, "Хранилище", "Phase 1: in-memory; Phase 2+: PostgreSQL")
+System_Ext(config, "Конфигурация окружения", ".env и переменные окружения")
+System_Ext(postgres, "PostgreSQL", "Постоянный журнал попыток отправки")
+System_Ext(redis, "Redis", "Инфраструктурный сервис docker-compose, зарезервирован под будущие cache/state сценарии")
 
-Rel(admin, bot, "/команды, текст рассылки", "ЛС MAX")
-Rel(bot, admin, "статус, отчёт", "ЛС MAX")
-Rel(bot, max_api, "POST /messages; GET /chats, /members", "HTTPS JSON")
-Rel(max_api, bot, "события (updates)", "Webhook / Long Polling")
-Rel(max_api, nginx, "HTTP POST webhook", "HTTPS")
-Rel(nginx, max_api, "200 OK", "HTTPS")
-Rel(nginx, bot, "проксирование webhook", "HTTP/ASGI")
-Rel(bot, filesystem, "чтение токена/конфига, запись логов", "file I/O")
-Rel(bot, storage, "состояния FSM, chat_id, user_id", "Repository interface")
+Rel(bot, max_api, "Получает список чатов и отправляет сообщения", "GET /chats, POST /messages; HTTPS JSON")
+Rel(max_api, user, "Доставляет стартовое сообщение в чаты", "MAX Messenger")
+Rel(bot, postgres, "Сохраняет результат каждой попытки отправки", "SQLAlchemy asyncpg")
+Rel(bot, config, "Читает MAX_TOKEN, DATABASE_URL, REDIS_URL и параметры запуска", "env/.env")
+Rel(bot, redis, "Подключение зарегистрировано в DI, бизнес-логика пока не использует", "redis-py asyncio")
 
 @enduml
