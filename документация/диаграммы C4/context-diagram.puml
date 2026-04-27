@@ -1,0 +1,24 @@
+@startuml
+!include https://raw.githubusercontent.com/plantuml-stdlib/C4-PlantUML/master/C4_Context.puml
+LAYOUT_WITH_LEGEND()
+
+title MAX Broadcast Bot - Context Diagram (based on approved scheme)
+
+Person(admin, "Администратор", "Пользователь MAX (user_id), управляет ботом через ЛС")
+System(bot, "MAX Broadcast Bot", "Python 3.11+, maxapi, FastAPI")
+System_Ext(max_api, "MAX Platform API", "platform-api.max.ru")
+System_Ext(nginx, "Nginx + SSL", "Reverse proxy, HTTPS webhook endpoint")
+System_Ext(filesystem, "Файловая система", ".env, конфигурация, логи")
+System_Ext(storage, "Хранилище", "Phase 1: in-memory; Phase 2+: PostgreSQL")
+
+Rel(admin, bot, "/команды, текст рассылки", "ЛС MAX")
+Rel(bot, admin, "статус, отчёт", "ЛС MAX")
+Rel(bot, max_api, "POST /messages; GET /chats, /members", "HTTPS JSON")
+Rel(max_api, bot, "события (updates)", "Webhook / Long Polling")
+Rel(max_api, nginx, "HTTP POST webhook", "HTTPS")
+Rel(nginx, max_api, "200 OK", "HTTPS")
+Rel(nginx, bot, "проксирование webhook", "HTTP/ASGI")
+Rel(bot, filesystem, "чтение токена/конфига, запись логов", "file I/O")
+Rel(bot, storage, "состояния FSM, chat_id, user_id", "Repository interface")
+
+@enduml

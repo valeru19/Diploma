@@ -1,0 +1,47 @@
+services:
+  bot-app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: max-bot-app
+    env_file:
+      - .env
+    environment:
+      REDIS_URL: redis://redis:6379/0
+      DATABASE_URL: postgresql+asyncpg://maxbot:maxbot@postgres:5432/maxbot
+    depends_on:
+      redis:
+        condition: service_started
+      postgres:
+        condition: service_healthy
+    ports:
+      - "8000:8000"
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    container_name: max-bot-redis
+    ports:
+      - "6379:6379"
+    restart: unless-stopped
+
+  postgres:
+    image: postgres:16-alpine
+    container_name: max-bot-postgres
+    environment:
+      POSTGRES_USER: maxbot
+      POSTGRES_PASSWORD: maxbot
+      POSTGRES_DB: maxbot
+    ports:
+      - "5432:5432"
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U maxbot -d maxbot"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+volumes:
+  pg_data:

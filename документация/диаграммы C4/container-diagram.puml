@@ -1,0 +1,23 @@
+@startuml
+!include https://raw.githubusercontent.com/plantuml-stdlib/C4-PlantUML/master/C4_Container.puml
+LAYOUT_WITH_LEGEND()
+
+title MAX Broadcast Bot - Container Diagram
+
+System_Ext(max_api, "MAX Platform API", "platform-api.max.ru")
+System_Ext(nginx, "Nginx + SSL", "Reverse proxy for HTTPS webhook")
+System_Ext(filesystem, "Файловая система", ".env, логи, конфигурация")
+System_Ext(ext_storage, "Внешнее хранилище", "Phase 2+: PostgreSQL")
+
+System_Boundary(bot_system, "MAX Broadcast Bot System") {
+  Container(bot_app, "Bot Application", "Python 3.11+, maxapi, FastAPI, Uvicorn, httpx, tenacity, structlog", "Единое приложение: обработка команд, FSM, рассылка, rate limiting, логирование, webhook/polling, MAX API client")
+  ContainerDb(memory_store, "In-memory State Store", "Python dict (Phase 1)", "FSM-состояния, кэш chat_id/user_id и участников")
+}
+
+Rel(nginx, bot_app, "Проксирует HTTPS webhook", "HTTP/ASGI")
+Rel(bot_app, max_api, "HTTPS JSON: /messages /chats /members /updates", "Webhook + Long Polling")
+Rel(bot_app, filesystem, "Читает .env, пишет логи", "file I/O")
+Rel(bot_app, memory_store, "Читает/пишет FSM и кэш", "in-process repository")
+Rel(memory_store, ext_storage, "Плановая замена репозитория", "Phase 2+")
+
+@enduml
