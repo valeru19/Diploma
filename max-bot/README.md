@@ -1,33 +1,86 @@
 # MAX Broadcast Bot
 
-Минимальный архитектурный каркас бота для MAX Messenger.
+API-управляемый бот для MAX Messenger с поддержкой:
+- немедленной отправки сообщений;
+- отложенной отправки по времени;
+- очереди доставки и фонового worker-процесса.
 
-Текущий функционал намеренно узкий: при старте приложение получает список бесед, куда добавлен бот, и отправляет в них одно стартовое сообщение.
+## Что реализовано
 
-## Состав каркаса
+- `FastAPI` + `Dishka` для Web API и dependency injection.
+- `PostgreSQL` + `SQLAlchemy` для хранения сущностей и состояния доставки.
+- `Redis` + `Celery` (`worker` + `beat`) для фоновой обработки очереди.
+- `slowapi` (Fixed Window) для защиты API-эндпоинтов от перегрузки.
+- опциональный `long polling` раннер для входящих событий MAX.
 
-- `FastAPI` — runtime приложения и `/health` endpoint.
-- `Dishka` — DI-контейнер для сборки инфраструктуры и use-case.
-- `httpx` — адаптер запросов к MAX Platform API.
-- `PostgreSQL + SQLAlchemy` — журнал попыток отправки сообщений.
-- `Redis` — инфраструктурная нода, оставленная в стеке под будущие фоновые/кэш-сценарии.
-- `Pydantic` — DTO результата отправки.
-- `Poetry` — управление зависимостями и lock-файл.
+## Доменные сущности
 
-## Структура
+- `User` — инициатор задач рассылки.
+- `Chat` — беседа MAX (`max_chat_id`).
+- `Message` — текст и опциональный `media_payload` (под будущие фото/медиа).
+- `DeliveryQueue` — задача доставки в конкретную беседу:
+  - `scheduled_at`, `delivered_at`,
+  - `status` (`pending/queued/processing/sent/failed/cancelled`),
+  - `attempts`, `last_error`.
+- `BroadcastLog` — журнал попыток отправки.
 
-- `app/main.py` — точка входа FastAPI, startup lifecycle и `/health`.
-- `app/core/` — конфигурация, DI, ORM base, database helper и общие исключения.
-- `app/api/` — DTO, service-слой и router для ручного запуска рассылки.
-- `app/bot/client.py` — HTTP-клиент MAX Platform API.
-- `app/models/` — SQLAlchemy ORM-модели.
-- `app/repositories/` — интерфейс, базовый repository и repository журнала отправок.
-- `tests/` — автотест стартовой рассылки.
+## API
+
+- `POST /broadcast/startup` — ручной запуск стартовой рассылки.
+- `POST /deliveries/send-now` — отправка "сейчас".
+- `POST /deliveries/schedule` — отложенная отправка.
+- `POST /deliveries/{queue_item_primary_key}/cancel` — отмена задачи.
+- `GET /deliveries/{queue_item_primary_key}` — статус задачи.
+- `GET /health` — health-check.
+
+## Очередь и воркер
+
+- `Celery Beat` периодически запускает `dispatch_due_delivery_queue_items`.
+- Диспетчер выбирает из БД задачи `pending` с `scheduled_at <= now`.
+- Для каждой задачи отправляется `send_delivery_queue_item`.
+- Worker обновляет статус задачи и пишет ошибку/время доставки.
+
+Файлы:
+- `app/worker/celery_app.py`
+- `app/worker/tasks.py`
+
+## Rate Limit API (SlowAPI)
+
+Используется стратегия `Fixed Window` с Redis backend.
+
+Настройки:
+- `API_RATE_LIMIT_READ` (по умолчанию `120/minute`)
+- `API_RATE_LIMIT_WRITE` (по умолчанию `30/minute`)
+
+## Long Polling
+
+Long polling подключается флагом:
+- `MAX_LONG_POLLING_ENABLED=true`
+
+Реализация:
+- `app/bot/long_polling.py`
+
+## Конфигурация
+
+Основные переменные окружения:
+- `MAX_TOKEN`
+- `MAX_API_BASE_URL`
+- `MAX_REQUEST_TIMEOUT`
+- `MAX_BROADCAST_RPS`
+- `MAX_LONG_POLLING_ENABLED`
+- `API_RATE_LIMIT_READ`
+- `API_RATE_LIMIT_WRITE`
+- `CELERY_QUEUE_POLL_INTERVAL_SEC`
+- `CELERY_DISPATCH_BATCH_SIZE`
+- `REDIS_URL`
+- `DATABASE_URL`
+
+См. полный пример в `.env.example`.
 
 ## Запуск
 
-1. Скопируйте `.env.example` в `.env` и заполните `MAX_TOKEN`.
-2. Установите зависимости для локальной разработки:
+1. Скопируйте `.env.example` в `.env` и заполните переменные.
+2. Установите зависимости:
 
 ```powershell
 poetry install
@@ -39,9 +92,13 @@ poetry install
 docker compose up --build
 ```
 
-При успешном старте в логах появится `startup_broadcast_completed`.
+Сервисы:
+- `bot-app` — FastAPI API;
+- `bot-worker` — Celery worker;
+- `bot-beat` — Celery beat;
+- `redis`, `postgres`.
 
-## Проверка
+## Тесты
 
 ```powershell
 poetry run pytest -q

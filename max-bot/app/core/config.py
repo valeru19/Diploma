@@ -21,6 +21,11 @@ class Settings(BaseSettings):
     max_api_base_url: str = Field(default="https://platform-api.max.ru", alias="MAX_API_BASE_URL")
     max_request_timeout: float = Field(default=10.0, alias="MAX_REQUEST_TIMEOUT")
     max_broadcast_rps: float = Field(default=10.0, alias="MAX_BROADCAST_RPS")
+    max_long_polling_enabled: bool = Field(default=False, alias="MAX_LONG_POLLING_ENABLED")
+    api_rate_limit_read: str = Field(default="120/minute", alias="API_RATE_LIMIT_READ")
+    api_rate_limit_write: str = Field(default="30/minute", alias="API_RATE_LIMIT_WRITE")
+    celery_queue_poll_interval_sec: int = Field(default=5, alias="CELERY_QUEUE_POLL_INTERVAL_SEC")
+    celery_dispatch_batch_size: int = Field(default=100, alias="CELERY_DISPATCH_BATCH_SIZE")
     startup_broadcast_text: str = Field(
         default="Бот запущен и готов к работе.",
         alias="STARTUP_BROADCAST_TEXT",

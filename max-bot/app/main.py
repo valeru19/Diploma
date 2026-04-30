@@ -1,3 +1,4 @@
+import asyncio
 from contextlib import asynccontextmanager
 
 from dishka.integrations.fastapi import setup_dishka
@@ -6,11 +7,15 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.api.routers.broadcast_router import router as broadcast_router
+from app.api.routers.delivery_router import router as delivery_router
+from app.api.rate_limiter import configure_rate_limiter
 from app.api.services.broadcast_service import BroadcastService
 from app.bot.client import MaxApiClient
 from app.core.config import Settings
 from app.core.base import Base
 from app.core.container import create_container
+from app.bot.long_polling import run_long_polling
+import app.models  # noqa: F401
 from app.utils.logger import get_logger, setup_logging
 
 # `main.py` остается тонким composition root для runtime-слоя.
@@ -37,6 +42,10 @@ async def lifespan(app: FastAPI):
 
     settings = await container.get(Settings)
     setup_logging(settings.log_level)
+    polling_task: asyncio.Task | None = None
+    if settings.max_long_polling_enabled:
+        polling_task = asyncio.create_task(run_long_polling(settings.max_token))
+
     engine = await container.get(AsyncEngine)
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
@@ -71,14 +80,23 @@ async def lifespan(app: FastAPI):
 
     # Закрываем долгоживущие ресурсы приложения явно, чтобы контейнер
     # корректно освобождал HTTP-соединения и DI-managed зависимости.
+    if polling_task is not None:
+        polling_task.cancel()
+        try:
+            await polling_task
+        except asyncio.CancelledError:
+            logger.info("long_polling_cancelled")
+
     client = await container.get(MaxApiClient)
     await client.aclose()
     await container.close()
 
 
 app = FastAPI(title="MAX Broadcast Bot", version="2.0.0", lifespan=lifespan)
+configure_rate_limiter(app)
 setup_dishka(container, app)
 app.include_router(broadcast_router)
+app.include_router(delivery_router)
 
 
 @app.get("/health")

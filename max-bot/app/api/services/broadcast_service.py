@@ -1,4 +1,5 @@
 import httpx
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.bot.client import MaxApiClient
 from app.api.dto.broadcast import BroadcastResultDTO
@@ -19,10 +20,12 @@ class BroadcastService:
         self,
         client: MaxApiClient,
         limiter: SimpleRateLimiter,
+        session: AsyncSession,
         repository: BroadcastRepository,
     ) -> None:
         self._client = client
         self._limiter = limiter
+        self._session = session
         self._repository = repository
 
     @staticmethod
@@ -59,7 +62,8 @@ class BroadcastService:
         except httpx.HTTPError:
             failed = 1
 
-        await self._repository.add_log(
+        await self._repository.create(
+            self._session,
             initiated_by=initiated_by,
             chat_id=chat_id,
             text=text,

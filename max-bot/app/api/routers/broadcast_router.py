@@ -1,7 +1,8 @@
 from dishka.integrations.fastapi import DishkaRoute, FromDishka
-from fastapi import APIRouter
+from fastapi import APIRouter, Request
 
 from app.api.dto.broadcast import BroadcastResultDTO
+from app.api.rate_limiter import limiter, settings
 from app.api.services.broadcast_service import BroadcastService
 
 
@@ -20,7 +21,9 @@ router = APIRouter(
 
 
 @router.post("/startup", response_model=BroadcastResultDTO)
+@limiter.limit(settings.api_rate_limit_write)
 async def trigger_startup_broadcast(
+    request: Request,
     service: FromDishka[BroadcastService],
 ) -> BroadcastResultDTO:
     """
@@ -43,4 +46,5 @@ async def trigger_startup_broadcast(
       - показать эту схему в Swagger UI
       - отфильтровать любые лишние поля из ответа сервиса
     """
+    _ = request
     return await service.broadcast_startup_message(text="Ручной запуск рассылки.")

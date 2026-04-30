@@ -10,10 +10,11 @@ from app.core.config import Settings
 from app.core.database import get_session
 from app.core.db_helper import db_helper
 from app.api.services.broadcast_service import BroadcastService
-from app.models.models import BroadcastLog
-from app.repositories.base_repository import BaseRepository
+from app.api.services.delivery_service import DeliveryService
 from app.repositories.broadcast_repository import BroadcastRepository
-from app.repositories.interfaces import IRepository
+from app.repositories.chat_repository import ChatRepository
+from app.repositories.delivery_queue_repository import DeliveryQueueRepository
+from app.repositories.message_repository import MessageRepository
 from app.utils.rate_limiter import SimpleRateLimiter
 
 
@@ -58,20 +59,22 @@ class AppProvider(Provider):
         return Redis.from_url(settings.redis_url, decode_responses=False)
 
     @provide(scope=Scope.REQUEST)
-    def provide_broadcast_base_repository(self) -> IRepository[BroadcastLog]:
-        """Общая CRUD-реализация для BroadcastLog, скрытая за IRepository."""
+    def provide_broadcast_repository(self) -> BroadcastRepository:
+        """Репозиторий журнала рассылки на базе BaseRepository."""
 
-        return BaseRepository(BroadcastLog)
+        return BroadcastRepository()
 
     @provide(scope=Scope.REQUEST)
-    def provide_broadcast_repository(
-        self,
-        session: AsyncSession,
-        repository: IRepository[BroadcastLog],
-    ) -> BroadcastRepository:
-        """Repository-нода изолирует SQLAlchemy ORM от сервисного слоя."""
+    def provide_chat_repository(self) -> ChatRepository:
+        return ChatRepository()
 
-        return BroadcastRepository(session=session, repository=repository)
+    @provide(scope=Scope.REQUEST)
+    def provide_message_repository(self) -> MessageRepository:
+        return MessageRepository()
+
+    @provide(scope=Scope.REQUEST)
+    def provide_delivery_queue_repository(self) -> DeliveryQueueRepository:
+        return DeliveryQueueRepository()
 
     @provide(scope=Scope.APP)
     def provide_max_client(self, settings: Settings) -> MaxApiClient:
@@ -94,6 +97,7 @@ class AppProvider(Provider):
         self,
         client: MaxApiClient,
         limiter: SimpleRateLimiter,
+        session: AsyncSession,
         repository: BroadcastRepository,
     ) -> BroadcastService:
         """Use-case стартовой отправки собирается из MAX-клиента, лимитера и журнала БД."""
@@ -101,7 +105,23 @@ class AppProvider(Provider):
         return BroadcastService(
             client=client,
             limiter=limiter,
+            session=session,
             repository=repository,
+        )
+
+    @provide(scope=Scope.REQUEST)
+    def provide_delivery_service(
+        self,
+        session: AsyncSession,
+        chat_repository: ChatRepository,
+        message_repository: MessageRepository,
+        delivery_queue_repository: DeliveryQueueRepository,
+    ) -> DeliveryService:
+        return DeliveryService(
+            session=session,
+            chat_repository=chat_repository,
+            message_repository=message_repository,
+            delivery_queue_repository=delivery_queue_repository,
         )
 
 

@@ -6,23 +6,17 @@ from sqlalchemy.orm import selectinload
 
 from app.core.exceptions import NotFoundException
 from app.utils.logger import get_logger
-# Импортируем интерфейс из отдельного файла
-from app.repositories.interfaces import IRepository
 
 T = TypeVar("T")
 logger = get_logger(__name__)
 
 
-class BaseRepository(IRepository[T], Generic[T]):
+class BaseRepository(Generic[T]):
     """
-    Базовая реализация IRepository через SQLAlchemy.
+    Базовый репозиторий через SQLAlchemy.
 
-    Реализует все абстрактные методы интерфейса + добавляет
-    дополнительные методы (пагинация, поиск, массовые операции),
-    которые не входят в минимальный контракт IRepository.
-
-    Конкретные репозитории получают экземпляр этого класса через интерфейс
-    IRepository[T] и делегируют ему общие CRUD-операции.
+    Содержит общие CRUD-операции и дополнительные утилиты
+    (пагинация, поиск, массовые операции) для конкретных репозиториев.
     """
     def __init__(self, model: type[T]):
         self.model = model
