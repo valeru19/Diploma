@@ -3,7 +3,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.base import Base
 
-
+#TODO: зачем здесь text? не нужен ли  Message primary key?
 class BroadcastLog(Base):
     """
     DB-нода журнала отправок.
