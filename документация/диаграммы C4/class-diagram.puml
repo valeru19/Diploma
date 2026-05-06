@@ -32,9 +32,12 @@ package "app.core.container" {
     +provide_chat_repository(): ChatRepository
     +provide_message_repository(): MessageRepository
     +provide_delivery_queue_repository(): DeliveryQueueRepository
+    +provide_user_repository(): UserRepository
     +provide_max_client(settings): MaxApiClient
     +provide_rate_limiter(settings): SimpleRateLimiter
     +provide_broadcast_service(...): BroadcastService
+    +provide_chat_service(...): ChatService
+    +provide_message_service(...): MessageService
     +provide_delivery_service(...): DeliveryService
   }
 }
@@ -70,24 +73,57 @@ package "app.api.routers" {
   class BroadcastRouter <<APIRouter>> {
     +trigger_startup_broadcast(...)
   }
+  class ChatRouter <<APIRouter>> {
+    +create_chat(...)
+    +list_chats(...)
+    +get_chat(...)
+    +update_chat(...)
+    +delete_chat(...)
+  }
+  class MessageRouter <<APIRouter>> {
+    +create_message(...)
+    +list_messages(...)
+    +get_message(...)
+    +update_message(...)
+    +delete_message(...)
+  }
   class DeliveryRouter <<APIRouter>> {
     +send_now(...)
     +schedule_delivery(...)
     +cancel_delivery(...)
     +get_delivery_status(...)
+    +list_deliveries(...)
   }
 }
 
 package "app.api.services" {
+  class InvalidAuthorException
+  class MessageInUseException
+
   class BroadcastService {
     +broadcast_startup_message(text: str): BroadcastResultDTO
     +broadcast_to_chat(...): BroadcastResultDTO
   }
+  class ChatService {
+    +create(...): ChatDTO
+    +get(...): ChatDTO
+    +list(...): list[ChatDTO]
+    +update(...): ChatDTO
+    +delete(...): None
+  }
+  class MessageService {
+    +create(...): MessageDTO
+    +get(...): MessageDTO
+    +list(...): list[MessageDTO]
+    +update(...): MessageDTO
+    +delete(...): None
+  }
   class DeliveryService {
     +send_now(...): DeliveryCreateResultDTO
     +schedule(...): DeliveryCreateResultDTO
-    +cancel(primary_key: int): DeliveryQueueItemDTO
-    +get_status(primary_key: int): DeliveryQueueItemDTO
+    +cancel(queue_item_primary_key: int): DeliveryQueueItemDTO
+    +get_status(queue_item_primary_key: int): DeliveryQueueItemDTO
+    +list_queue(): list[DeliveryQueueItemDTO]
   }
 }
 
@@ -105,13 +141,14 @@ package "app.repositories" {
   class ChatRepository
   class MessageRepository
   class DeliveryQueueRepository
+  class UserRepository
 }
 
 package "app.models.broadcast_log" {
   class BroadcastLog {
     +initiated_by: int
+    +message_primary_key: int | None
     +chat_id: int
-    +text: str
     +sent: int
     +failed: int
     +source: str
@@ -123,6 +160,14 @@ package "app.api.dto.broadcast" {
     +sent: int
     +failed: int
   }
+}
+
+package "app.api.dto.chat" {
+  class ChatDTO
+}
+
+package "app.api.dto.message" {
+  class MessageDTO
 }
 
 package "app.utils.rate_limiter" {
@@ -159,6 +204,8 @@ AppProvider ..> BroadcastService
 AppProvider ..> DeliveryService
 
 BroadcastRouter ..> BroadcastService
+ChatRouter ..> ChatService
+MessageRouter ..> MessageService
 DeliveryRouter ..> DeliveryService
 
 BroadcastService *-- MaxApiClient
@@ -166,6 +213,14 @@ BroadcastService *-- SimpleRateLimiter
 BroadcastService *-- BroadcastRepository
 BroadcastService ..> BroadcastResultDTO
 
+ChatService *-- ChatRepository
+ChatService ..> ChatDTO
+MessageService *-- MessageRepository
+MessageService *-- UserRepository
+MessageService *-- DeliveryQueueRepository
+MessageService ..> MessageDTO
+MessageService ..> InvalidAuthorException : raises
+MessageService ..> MessageInUseException : raises
 DeliveryService *-- ChatRepository
 DeliveryService *-- MessageRepository
 DeliveryService *-- DeliveryQueueRepository
@@ -177,5 +232,6 @@ BaseRepository ..> NotFoundException : raises
 WorkerTasks ..> CeleryApp : uses
 WorkerTasks ..> DatabaseHelper : session_factory
 WorkerTasks ..> MaxApiClient : создаёт в задаче отправки
+WorkerTasks ..> BroadcastLog : пишет журнал попыток
 
 @enduml

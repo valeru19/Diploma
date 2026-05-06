@@ -1,17 +1,24 @@
 @startuml
-!include https://raw.githubusercontent.com/plantuml-stdlib/C4-PlantUML/master/C4_Component.puml
+!include ./lib/c4/C4_Component.puml
+!include ./lib/sprites/python.puml
+!include ./lib/sprites/postgresql.puml
+!include ./lib/sprites/redis.puml
 LAYOUT_WITH_LEGEND()
 
 title MAX Broadcast Bot - Component Diagram
 
-Container_Boundary(bot_app, "Bot Application (FastAPI)") {
-  Component(main, "FastAPI composition root", "app/main.py", "lifespan: Dishka, логирование, create_all, стартовая рассылка, long polling; роутеры; /health")
-  Component(di, "Dishka AppProvider", "app/core/container.py", "Settings, engine, session, Redis, MaxApiClient, SimpleRateLimiter, репозитории, BroadcastService, DeliveryService")
+Container_Boundary(bot_app, "<$python> Bot Application (FastAPI)") {
+  Component(main, "FastAPI composition root", "app/main.py", "lifespan: Dishka, логирование, create_all + runtime-DDL, стартовая рассылка, long polling; роутеры; /health")
+  Component(di, "Dishka AppProvider", "app/core/container.py", "Settings, engine, session, Redis, MaxApiClient, SimpleRateLimiter, репозитории, Broadcast/Chat/Message/Delivery сервисы")
   Component(settings, "Settings", "app/core/config.py", "Pydantic Settings: MAX_*, DATABASE_URL, REDIS_URL, API_RATE_LIMIT_*, CELERY_*, long polling flag")
   Component(slowapi, "slowapi Limiter", "app/api/rate_limiter.py", "fixed-window, storage_uri = redis_url; configure_rate_limiter(app)")
   Component(broadcast_router, "Broadcast Router", "app/api/routers/broadcast_router.py", "POST /broadcast/startup")
+  Component(chat_router, "Chat Router", "app/api/routers/chat_router.py", "CRUD /chats")
+  Component(message_router, "Message Router", "app/api/routers/message_router.py", "CRUD /messages")
   Component(delivery_router, "Delivery Router", "app/api/routers/delivery_router.py", "send-now, schedule, cancel, status; лимиты read/write")
   Component(broadcast_service, "BroadcastService", "app/api/services/broadcast_service.py", "Чаты MAX, стартовая рассылка, журнал")
+  Component(chat_service, "ChatService", "app/api/services/chat_service.py", "CRUD чатов")
+  Component(message_service, "MessageService", "app/api/services/message_service.py", "CRUD сообщений, валидация автора, защита удаления используемых Message")
   Component(delivery_service, "DeliveryService", "app/api/services/delivery_service.py", "Немедленная и отложенная постановка в очередь, отмена, статус")
   Component(client, "MaxApiClient", "app/bot/client.py", "GET /chats, POST /messages")
   Component(limiter, "SimpleRateLimiter", "app/utils/rate_limiter.py", "Исходящий RPS к MAX API при рассылке")
@@ -27,17 +34,19 @@ Container_Boundary(bot_app, "Bot Application (FastAPI)") {
   Component(exceptions, "Core Exceptions", "app/core/exceptions.py", "NotFoundException и др.")
   Component(long_poll, "Long polling runner", "app/bot/long_polling.py", "Опционально при MAX_LONG_POLLING_ENABLED")
   Component(dto_b, "Broadcast DTO", "app/api/dto/broadcast.py", "Результат стартовой рассылки")
-  Component(dto_d, "Delivery DTO", "app/api/dto/delivery.py", "Запросы/ответы API доставки")
+  Component(dto_m, "Message DTO", "app/api/dto/message.py", "Контракты API сообщений")
+  Component(dto_c, "Chat DTO", "app/api/dto/chat.py", "Контракты API чатов")
+  Component(dto_d, "Delivery DTO", "app/api/dto/delivery.py", "Контракты API доставки")
 }
 
-Container_Boundary(worker_app, "Celery Worker") {
+Container_Boundary(worker_app, "<$python> Celery Worker") {
   Component(celery_app, "Celery app + beat_schedule", "app/worker/celery_app.py", "broker/backend = redis_url; периодический dispatch")
-  Component(tasks, "Celery tasks", "app/worker/tasks.py", "dispatch_due_delivery_queue_items, send_delivery_queue_item; сессии через db_helper")
+  Component(tasks, "Celery tasks", "app/worker/tasks.py", "dispatch_due_delivery_queue_items, send_delivery_queue_item; per-task async engine/session + запись BroadcastLog")
 }
 
 System_Ext(max_api, "MAX Platform API", "platform-api.max.ru")
-ContainerDb(postgres, "PostgreSQL", "Домен и очередь")
-Container(redis, "Redis", "Celery; slowapi storage")
+ContainerDb(postgres, "<$postgresql> PostgreSQL", "Домен и очередь")
+Container(redis, "<$redis> Redis", "Celery; slowapi storage")
 System_Ext(env, "Environment/.env", "Секреты и URL подключений")
 
 Rel(main, di, "create_container, setup_dishka")
@@ -57,18 +66,23 @@ Rel(di, queue_repo, "REQUEST scope")
 Rel(di, broadcast_service, "собирает use-case")
 Rel(di, delivery_service, "собирает use-case")
 Rel(broadcast_router, broadcast_service, "FromDishka")
+Rel(chat_router, chat_service, "FromDishka")
+Rel(message_router, message_service, "FromDishka")
 Rel(delivery_router, delivery_service, "FromDishka")
 Rel(delivery_router, slowapi, "limiter + лимиты из settings")
 Rel(broadcast_service, client, "get_chats, send_chat_message")
 Rel(broadcast_service, limiter, "wait перед отправкой")
 Rel(broadcast_service, broadcast_repo, "лог попыток")
-Rel(delivery_service, chat_repo, "")
-Rel(delivery_service, message_repo, "")
-Rel(delivery_service, queue_repo, "")
+Rel(chat_service, chat_repo, "CRUD")
+Rel(message_service, message_repo, "CRUD")
+Rel(message_service, queue_repo, "exists check перед delete")
+Rel(delivery_service, chat_repo, "resolve/create chats")
+Rel(delivery_service, message_repo, "validate message")
+Rel(delivery_service, queue_repo, "idempotent queue create/status")
 Rel(broadcast_repo, base_repo, "наследование")
-Rel(chat_repo, base_repo, "")
-Rel(message_repo, base_repo, "")
-Rel(queue_repo, base_repo, "")
+Rel(chat_repo, base_repo, "наследование")
+Rel(message_repo, base_repo, "наследование")
+Rel(queue_repo, base_repo, "наследование")
 Rel(broadcast_repo, models, "BroadcastLog")
 Rel(chat_repo, models, "Chat")
 Rel(message_repo, models, "Message")
@@ -80,9 +94,9 @@ Rel(slowapi, redis, "storage_uri")
 Rel(client, max_api, "HTTPS JSON")
 Rel(tasks, postgres, "db_helper.session_factory", "async SQLAlchemy")
 Rel(tasks, max_api, "MaxApiClient + httpx", "HTTPS JSON")
+Rel(tasks, models, "создает BroadcastLog", "ORM")
 Rel(celery_app, redis, "broker/backend")
 Rel(tasks, celery_app, "регистрация задач")
 Rel(settings, env, "чтение")
 Rel(db_helper, settings, "DATABASE_URL")
-
 @enduml
