@@ -5,16 +5,18 @@ LAYOUT_WITH_LEGEND()
 title MAX Broadcast Bot - Context Diagram
 
 Person(user, "Участники бесед MAX", "Пользователи и групповые чаты, куда добавлен бот")
-System(bot, "MAX Broadcast Bot", "Python 3.11, FastAPI/Uvicorn", "При старте получает список чатов, отправляет стартовое сообщение и пишет журнал попыток")
+Person(operator, "Mini Apps / Web-клиент", "Управляет отложенной и немедленной доставкой через REST API")
+System(bot, "MAX Broadcast Bot", "Python 3.11: FastAPI (REST), Celery worker и beat, опциональный long polling", "Стартовая рассылка, API очереди доставки, фоновая отправка по расписанию")
 System_Ext(max_api, "MAX Platform API", "platform-api.max.ru")
 System_Ext(config, "Конфигурация окружения", ".env и переменные окружения")
-System_Ext(postgres, "PostgreSQL", "Постоянный журнал попыток отправки")
-System_Ext(redis, "Redis", "Инфраструктурный сервис docker-compose, зарезервирован под будущие cache/state сценарии")
+System_Ext(postgres, "PostgreSQL", "Пользователи, чаты, сообщения, очередь доставки, журнал broadcast_logs")
+System_Ext(redis, "Redis", "Брокер и backend Celery; хранилище slowapi (лимиты REST API)")
 
-Rel(bot, max_api, "Получает список чатов и отправляет сообщения", "GET /chats, POST /messages; HTTPS JSON")
-Rel(max_api, user, "Доставляет стартовое сообщение в чаты", "MAX Messenger")
-Rel(bot, postgres, "Сохраняет результат каждой попытки отправки", "SQLAlchemy asyncpg")
-Rel(bot, config, "Читает MAX_TOKEN, DATABASE_URL, REDIS_URL и параметры запуска", "env/.env")
-Rel(bot, redis, "Подключение зарегистрировано в DI, бизнес-логика пока не использует", "redis-py asyncio")
+Rel(operator, bot, "send-now, schedule, cancel, status; HTTPS", "REST JSON")
+Rel(bot, max_api, "Чаты и исходящие сообщения", "GET /chats, POST /messages; HTTPS JSON")
+Rel(max_api, user, "Доставляет сообщения в беседы", "MAX Messenger")
+Rel(bot, postgres, "Схема, очередь, доменные сущности, журнал отправок", "SQLAlchemy asyncpg")
+Rel(bot, config, "MAX_TOKEN, DATABASE_URL, REDIS_URL, CELERY_*, API_RATE_LIMIT_*", "env/.env")
+Rel(bot, redis, "Очередь Celery, результаты задач; fixed-window лимиты API", "redis-py / kombu")
 
 @enduml

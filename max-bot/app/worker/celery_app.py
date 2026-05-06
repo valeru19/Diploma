@@ -5,6 +5,7 @@ from app.core.config import get_settings
 
 settings = get_settings()
 
+# celery_app: точка входа worker/beat, broker и backend берутся из Redis.
 celery_app = Celery(
     "max_bot_worker",
     broker=settings.redis_url,
@@ -19,6 +20,7 @@ celery_app.conf.update(
     result_serializer="json",
     accept_content=["json"],
     beat_schedule={
+        # Каждые N секунд запускает диспетчер pending-задач из БД.
         "dispatch-due-delivery-queue-items": {
             "task": "app.worker.tasks.dispatch_due_delivery_queue_items",
             "schedule": schedule(settings.celery_queue_poll_interval_sec),
@@ -26,4 +28,5 @@ celery_app.conf.update(
     },
 )
 
+# Подхватывает функции с декоратором @celery_app.task в app.worker.*.
 celery_app.autodiscover_tasks(["app.worker"])

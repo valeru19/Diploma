@@ -10,11 +10,14 @@ from app.core.config import Settings
 from app.core.database import get_session
 from app.core.db_helper import db_helper
 from app.api.services.broadcast_service import BroadcastService
+from app.api.services.chat_service import ChatService
 from app.api.services.delivery_service import DeliveryService
+from app.api.services.message_service import MessageService
 from app.repositories.broadcast_repository import BroadcastRepository
 from app.repositories.chat_repository import ChatRepository
 from app.repositories.delivery_queue_repository import DeliveryQueueRepository
 from app.repositories.message_repository import MessageRepository
+from app.repositories.user_repository import UserRepository
 from app.utils.rate_limiter import SimpleRateLimiter
 
 
@@ -30,37 +33,32 @@ class AppProvider(Provider):
 
     @provide(scope=Scope.APP)
     def provide_settings(self) -> Settings:
-        """Конфигурация создается один раз на приложение из `.env` и переменных окружения."""
+        """Возвращает Settings (тип: pydantic BaseSettings) в Scope.APP."""
 
         return Settings()
 
     @provide(scope=Scope.APP)
     def provide_engine(self) -> AsyncEngine:
-        """PostgreSQL engine создается в `app.core.db_helper` и переиспользует пул соединений."""
+        """Возвращает AsyncEngine для PostgreSQL, общий для всего приложения."""
 
         return db_helper.engine
 
     @provide(scope=Scope.REQUEST)
     async def provide_session(self) -> AsyncIterator[AsyncSession]:
-        """Сессия БД создается через `app.core.database.get_session()`."""
+        """Yield AsyncSession (Scope.REQUEST) для репозиториев и сервисов."""
 
         async for session in get_session():
             yield session
 
     @provide(scope=Scope.APP)
     def provide_redis(self, settings: Settings) -> Redis:
-        """
-        Redis-нода инфраструктуры.
-
-        В текущем минимальном функционале Redis не участвует, но он оставлен
-        как часть согласованного стека под будущие state/cache/background-сценарии.
-        """
+        """Создает Redis-клиент из settings.redis_url."""
 
         return Redis.from_url(settings.redis_url, decode_responses=False)
 
     @provide(scope=Scope.REQUEST)
     def provide_broadcast_repository(self) -> BroadcastRepository:
-        """Репозиторий журнала рассылки на базе BaseRepository."""
+        """Репозиторий таблицы BroadcastLog."""
 
         return BroadcastRepository()
 
@@ -76,9 +74,13 @@ class AppProvider(Provider):
     def provide_delivery_queue_repository(self) -> DeliveryQueueRepository:
         return DeliveryQueueRepository()
 
+    @provide(scope=Scope.REQUEST)
+    def provide_user_repository(self) -> UserRepository:
+        return UserRepository()
+
     @provide(scope=Scope.APP)
     def provide_max_client(self, settings: Settings) -> MaxApiClient:
-        """MAX API adapter скрывает HTTP endpoint'ы, headers и формат запросов."""
+        """HTTP-клиент MAX API с base_url/token/timeout из настроек."""
 
         return MaxApiClient(
             base_url=settings.max_api_base_url,
@@ -88,7 +90,7 @@ class AppProvider(Provider):
 
     @provide(scope=Scope.APP)
     def provide_rate_limiter(self, settings: Settings) -> SimpleRateLimiter:
-        """Rate limiter защищает MAX API от серии слишком частых исходящих запросов."""
+        """Ограничитель RPS для исходящих вызовов MAX API."""
 
         return SimpleRateLimiter(settings.max_broadcast_rps)
 
@@ -100,7 +102,7 @@ class AppProvider(Provider):
         session: AsyncSession,
         repository: BroadcastRepository,
     ) -> BroadcastService:
-        """Use-case стартовой отправки собирается из MAX-клиента, лимитера и журнала БД."""
+        """Собирает BroadcastService и передает зависимости по типам."""
 
         return BroadcastService(
             client=client,
@@ -117,10 +119,37 @@ class AppProvider(Provider):
         message_repository: MessageRepository,
         delivery_queue_repository: DeliveryQueueRepository,
     ) -> DeliveryService:
+        """Собирает DeliveryService для API-операций очереди доставки."""
         return DeliveryService(
             session=session,
             chat_repository=chat_repository,
             message_repository=message_repository,
+            delivery_queue_repository=delivery_queue_repository,
+        )
+
+    @provide(scope=Scope.REQUEST)
+    def provide_chat_service(
+        self,
+        session: AsyncSession,
+        chat_repository: ChatRepository,
+    ) -> ChatService:
+        return ChatService(
+            session=session,
+            chat_repository=chat_repository,
+        )
+
+    @provide(scope=Scope.REQUEST)
+    def provide_message_service(
+        self,
+        session: AsyncSession,
+        message_repository: MessageRepository,
+        user_repository: UserRepository,
+        delivery_queue_repository: DeliveryQueueRepository,
+    ) -> MessageService:
+        return MessageService(
+            session=session,
+            message_repository=message_repository,
+            user_repository=user_repository,
             delivery_queue_repository=delivery_queue_repository,
         )
 

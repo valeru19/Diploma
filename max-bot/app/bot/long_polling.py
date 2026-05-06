@@ -14,6 +14,7 @@ async def run_long_polling(token: str) -> None:
     не установлена, раннер завершится с понятным сообщением в логах.
     """
     try:
+        # maxapi: динамический импорт optional-зависимости maxapi-sdk.
         maxapi = importlib.import_module("maxapi")
     except ImportError:
         logger.error(
@@ -22,7 +23,9 @@ async def run_long_polling(token: str) -> None:
         )
         return
 
+    # bot: экземпляр SDK-клиента с MAX_TOKEN.
     bot: Any = maxapi.Bot(token=token)
+    # dispatcher: роутер входящих событий long polling.
     dispatcher: Any = maxapi.Dispatcher()
 
     @dispatcher.message_created()
@@ -36,6 +39,7 @@ async def run_long_polling(token: str) -> None:
         logger.info("max_incoming_message_received")
         # Пример безопасного поведения по умолчанию: без автоответа в чат.
         # В будущем здесь можно положить событие в очередь Celery.
+        # event: объект входящего события; пока только фиксируем сам факт получения.
         _ = event
 
     logger.info("long_polling_started")

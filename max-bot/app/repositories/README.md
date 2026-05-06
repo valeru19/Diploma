@@ -1,0 +1,34 @@
+# Репозитории (`repositories`)
+
+## Назначение
+Репозитории инкапсулируют работу с ORM и SQL-запросами.
+
+Смысл слоя:
+- сервисы не пишут SQL/ORM-логику вручную;
+- правила доступа к данным централизованы.
+
+## Состав
+
+### `base_repository.py`
+- Базовый generic-репозиторий.
+- Содержит CRUD и вспомогательные операции поиска/фильтрации.
+
+### Конкретные репозитории
+- `BroadcastRepository` — таблица `broadcast_logs`.
+- `ChatRepository` — таблица `chats`.
+- `MessageRepository` — таблица `messages`.
+- `DeliveryQueueRepository` — таблица `delivery_queues`.
+- `UserRepository` — таблица `users`.
+
+## Типовые операции
+- `create/get_by_id/update/delete`
+- `create_many`
+- `find_many_by_conditions`
+- `exists`
+- `get_by_id_with_relations`
+
+## Пример использования в сервисе
+`DeliveryService.schedule()`:
+1) через `MessageRepository` проверяет, что Message существует;  
+2) через `ChatRepository` резолвит/создает чаты;  
+3) через `DeliveryQueueRepository` создает записи очереди.

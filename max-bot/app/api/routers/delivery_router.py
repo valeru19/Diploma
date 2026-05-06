@@ -22,14 +22,16 @@ async def send_now(
     payload: DeliveryCreateRequestDTO,
     service: FromDishka[DeliveryService],
 ) -> DeliveryCreateResultDTO:
+    """Ставит Message в очередь немедленной отправки (scheduled_at = now UTC)."""
     _ = request
-    return await service.send_now(
-        text=payload.text,
-        chat_ids=payload.chat_ids,
-        author_primary_key=payload.author_primary_key,
-        media_payload=payload.media_payload,
-        source=payload.source,
-    )
+    try:
+        return await service.send_now(
+            message_primary_key=payload.message_primary_key,
+            chat_ids=payload.chat_ids,
+            source=payload.source,
+        )
+    except NotFoundException as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Message not found") from exc
 
 
 @router.post("/schedule", response_model=DeliveryCreateResultDTO)
@@ -39,6 +41,7 @@ async def schedule_delivery(
     payload: DeliveryCreateRequestDTO,
     service: FromDishka[DeliveryService],
 ) -> DeliveryCreateResultDTO:
+    """Планирует отправку Message в указанные чаты на будущее время."""
     _ = request
     scheduled_at = payload.scheduled_at
     if scheduled_at is None:
@@ -53,14 +56,15 @@ async def schedule_delivery(
             detail="scheduled_at must be in the future",
         )
 
-    return await service.schedule(
-        text=payload.text,
-        chat_ids=payload.chat_ids,
-        author_primary_key=payload.author_primary_key,
-        media_payload=payload.media_payload,
-        source=payload.source,
-        scheduled_at=normalized_scheduled_at,
-    )
+    try:
+        return await service.schedule(
+            message_primary_key=payload.message_primary_key,
+            chat_ids=payload.chat_ids,
+            source=payload.source,
+            scheduled_at=normalized_scheduled_at,
+        )
+    except NotFoundException as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Message not found") from exc
 
 
 @router.post("/{queue_item_primary_key}/cancel", response_model=DeliveryQueueItemDTO)
@@ -70,6 +74,7 @@ async def cancel_delivery(
     queue_item_primary_key: int,
     service: FromDishka[DeliveryService],
 ) -> DeliveryQueueItemDTO:
+    """Отменяет очередь по `queue_item_primary_key`, если отправка еще не завершена."""
     _ = request
     try:
         return await service.cancel(queue_item_primary_key)
@@ -84,8 +89,20 @@ async def get_delivery_status(
     queue_item_primary_key: int,
     service: FromDishka[DeliveryService],
 ) -> DeliveryQueueItemDTO:
+    """Возвращает status/attempts/last_error по конкретному элементу очереди."""
     _ = request
     try:
         return await service.get_status(queue_item_primary_key)
     except NotFoundException as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Queue item not found") from exc
+
+
+@router.get("", response_model=list[DeliveryQueueItemDTO])
+@limiter.limit(settings.api_rate_limit_read)
+async def list_deliveries(
+    request: Request,
+    service: FromDishka[DeliveryService],
+) -> list[DeliveryQueueItemDTO]:
+    """Показывает всю очередь доставки: связки Message/Chat, тайминги и состояние обработки."""
+    _ = request
+    return await service.list_queue()
