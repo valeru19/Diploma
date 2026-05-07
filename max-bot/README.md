@@ -9,6 +9,7 @@ API-управляемый бот для MAX Messenger с поддержкой:
 
 - `FastAPI` + `Dishka` для Web API и dependency injection.
 - `PostgreSQL` + `SQLAlchemy` для хранения сущностей и состояния доставки.
+- `Alembic` для версионируемых миграций схемы БД.
 - `Redis` + `Celery` (`worker` + `beat`) для фоновой обработки очереди.
 - `slowapi` (Fixed Window) для защиты API-эндпоинтов от перегрузки.
 - опциональный `long polling` раннер для входящих событий MAX.
@@ -76,6 +77,29 @@ Long polling подключается флагом:
 - `DATABASE_URL`
 
 См. полный пример в `.env.example`.
+
+## Миграции БД
+
+Источник схемы: ORM-модели в `app/models/*`.
+
+Перед первым запуском приложения примените миграции:
+
+```powershell
+poetry run alembic upgrade head
+```
+
+Создание новой миграции после изменения моделей:
+
+```powershell
+poetry run alembic revision --autogenerate -m "describe_change"
+```
+
+Рекомендуемый цикл изменений схемы:
+
+1. Изменить ORM-модели в `app/models/*`.
+2. Сгенерировать миграцию через `--autogenerate`.
+3. Проверить и при необходимости поправить файл в `alembic/versions/*`.
+4. Применить: `poetry run alembic upgrade head`.
 
 ## Запуск
 
