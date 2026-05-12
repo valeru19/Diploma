@@ -27,12 +27,16 @@ API-управляемый бот для MAX Messenger с поддержкой:
 
 ## API
 
+- `POST /auth/max/init` — проверка `initData` mini app и шаг "нужен ли пароль".
+- `POST /auth/max/password` — одноразовое подтверждение паролем деканата с выдачей JWT.
 - `POST /broadcast/startup` — ручной запуск стартовой рассылки.
 - `POST /deliveries/send-now` — отправка "сейчас".
 - `POST /deliveries/schedule` — отложенная отправка.
 - `POST /deliveries/{queue_item_primary_key}/cancel` — отмена задачи.
 - `GET /deliveries/{queue_item_primary_key}` — статус задачи.
 - `GET /health` — health-check.
+
+Все API-эндпоинты, кроме `/auth/max/*` и `/health`, требуют `Authorization: Bearer <access_token>`.
 
 ## Очередь и воркер
 
@@ -75,8 +79,17 @@ Long polling подключается флагом:
 - `CELERY_DISPATCH_BATCH_SIZE`
 - `REDIS_URL`
 - `DATABASE_URL`
+- `AUTH_MAX_INIT_DATA_TTL_SECONDS`
+- `DEAN_ACCESS_PASSWORD_SHA256`
+- `JWT_SECRET`
+- `JWT_ACCESS_TOKEN_TTL_MINUTES`
+- `CORS_ALLOW_ORIGINS`
 
 См. полный пример в `.env.example`.
+
+## Фронтенд (мини-приложение)
+
+Клиент мини-приложения вынесен в отдельный проект `max-frontend` (Vite + React + TypeScript). По умолчанию dev-сервер фронта поднимается на `http://localhost:5173` и обращается к этому backend по `http://localhost:8000`. Не забудьте в `.env` бэкенда указать URL фронта в `CORS_ALLOW_ORIGINS`.
 
 ## Миграции БД
 

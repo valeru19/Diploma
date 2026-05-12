@@ -9,6 +9,7 @@ from app.bot.client import MaxApiClient
 from app.core.config import Settings
 from app.core.database import get_session
 from app.core.db_helper import db_helper
+from app.api.services.auth_service import AuthService
 from app.api.services.broadcast_service import BroadcastService
 from app.api.services.chat_service import ChatService
 from app.api.services.delivery_service import DeliveryService
@@ -151,6 +152,19 @@ class AppProvider(Provider):
             message_repository=message_repository,
             user_repository=user_repository,
             delivery_queue_repository=delivery_queue_repository,
+        )
+
+    @provide(scope=Scope.REQUEST)
+    def provide_auth_service(
+        self,
+        session: AsyncSession,
+        user_repository: UserRepository,
+        settings: Settings,
+    ) -> AuthService:
+        return AuthService(
+            session=session,
+            user_repository=user_repository,
+            settings=settings,
         )
 
 

@@ -32,6 +32,15 @@ class Settings(BaseSettings):
     )
     redis_url: str = Field(default="redis://localhost:6379/0", alias="REDIS_URL")
     database_url: str = Field(default="postgresql+asyncpg://maxbot:maxbot@localhost:5432/maxbot", alias="DATABASE_URL")
+    auth_max_init_data_ttl_seconds: int = Field(default=3600, alias="AUTH_MAX_INIT_DATA_TTL_SECONDS")
+    dean_access_password_sha256: str = Field(alias="DEAN_ACCESS_PASSWORD_SHA256")
+    jwt_secret: str = Field(alias="JWT_SECRET")
+    jwt_access_token_ttl_minutes: int = Field(default=480, alias="JWT_ACCESS_TOKEN_TTL_MINUTES")
+    cors_allow_origins: str = Field(default="http://localhost:5173", alias="CORS_ALLOW_ORIGINS")
+
+    @property
+    def cors_allow_origins_list(self) -> list[str]:
+        return [origin.strip() for origin in self.cors_allow_origins.split(",") if origin.strip()]
 
 
 @lru_cache(maxsize=1)
