@@ -26,6 +26,12 @@
 - Backend (FastAPI + Celery + PostgreSQL): <https://git.next-core.ru/project/bot-max-pstu/max-backend>
 - Frontend (Vite + React + TypeScript mini app): <https://git.next-core.ru/project/bot-max-pstu/max-frontend>
 
+## Git: монорепозиторий и ветка `monorepo-full`
+
+Код `max-backend/` и `max-frontend/` вместе с каталогом `документация/` ведётся в общем рабочем дереве (монорепозиторий). Удалённый `origin` того же URL исторически содержит только корень бэкенда (`app/`, `alembic/` в корне), поэтому прямой `git push` в `master` без слияния может быть недоступен.
+
+Актуальное состояние монорепозитория выкладывается в ветку **`monorepo-full`** на `origin`. Чтобы обновить `master` на сервере, нужно либо включить force push в настройках проекта и выполнить слияние с учётом разной структуры каталогов, либо смержить `monorepo-full` через merge request и вручную разрешить конфликты путей (`app/` в корне vs `max-backend/app/`).
+
 ## Как открывать
 
 - `.puml` — PlantUML, рендерится через расширение PlantUML в VS Code/IntelliJ либо `plantuml -tpng <file>`.
