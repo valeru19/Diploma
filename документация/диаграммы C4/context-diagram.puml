@@ -1,4 +1,5 @@
 @startuml
+!pragma layout smetana
 !include ./lib/c4/C4_Context.puml
 !include ./lib/sprites/python.puml
 !include ./lib/sprites/postgresql.puml
@@ -7,18 +8,22 @@ LAYOUT_WITH_LEGEND()
 
 title MAX Broadcast Bot - Context Diagram
 
-Person(user, "Участники бесед MAX", "Пользователи и групповые чаты, куда добавлен бот")
-Person(operator, "Mini Apps / Web-клиент", "Управляет сообщениями, чатами и доставкой через REST API")
-System(bot, "<$python> MAX Broadcast Bot", "Python 3.11: FastAPI (REST), Celery worker и beat, опциональный long polling", "Стартовая рассылка, API очереди доставки, фоновая отправка по расписанию")
+Person(operator, "Сотрудник деканата", "Запускает рассылку через mini app в MAX")
+Person(user, "Участники бесед MAX", "Получают сообщения от бота в группах и личных чатах")
+System(frontend, "max-frontend (Mini App)", "Vite + React + TypeScript SPA. Авторизация через MAX initData, управление сообщениями, чатами и очередью доставки")
+System(backend, "<$python> max-backend", "Python 3.11: FastAPI (REST), Celery worker и beat, JWT/initData auth", "Авторизация, очередь доставки и фоновая отправка по расписанию")
 System_Ext(max_api, "MAX Platform API", "platform-api.max.ru")
+System_Ext(max_client, "MAX Messenger Client", "Запускает mini app внутри чата с ботом, отдаёт window.WebApp.initData")
 System_Ext(config, "Конфигурация окружения", ".env и переменные окружения")
 System_Ext(postgres, "<$postgresql> PostgreSQL", "Пользователи, чаты, сообщения, очередь доставки, журнал broadcast_logs")
 System_Ext(redis, "<$redis> Redis", "Брокер и backend Celery; хранилище slowapi (лимиты REST API)")
 
-Rel(operator, bot, "CRUD messages/chats, send-now/schedule/cancel/status/list; HTTPS", "REST JSON")
-Rel(bot, max_api, "Чаты и исходящие сообщения", "GET /chats, POST /messages; HTTPS JSON")
+Rel(operator, max_client, "Открывает mini app у бота", "MAX UI")
+Rel(max_client, frontend, "Загрузка SPA и передача initData", "HTTPS")
+Rel(frontend, backend, "/auth/max/*, /messages, /chats, /deliveries", "HTTPS JSON, Bearer JWT")
+Rel(backend, max_api, "Чаты и исходящие сообщения", "GET /chats, POST /messages; HTTPS JSON")
 Rel(max_api, user, "Доставляет сообщения в беседы", "MAX Messenger")
-Rel(bot, postgres, "Схема, очередь, доменные сущности, журнал отправок", "SQLAlchemy asyncpg")
-Rel(bot, config, "MAX_TOKEN, DATABASE_URL, REDIS_URL, CELERY_*, API_RATE_LIMIT_*", "env/.env")
-Rel(bot, redis, "Очередь Celery, результаты задач; fixed-window лимиты API", "redis-py / kombu")
+Rel(backend, postgres, "Схема, очередь, доменные сущности, журнал отправок", "SQLAlchemy asyncpg")
+Rel(backend, config, "MAX_TOKEN, DATABASE_URL, REDIS_URL, JWT_*, DEAN_*", "env/.env")
+Rel(backend, redis, "Очередь Celery, результаты задач; fixed-window лимиты API", "redis-py / kombu")
 @enduml

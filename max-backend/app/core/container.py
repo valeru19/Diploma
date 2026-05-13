@@ -1,0 +1,174 @@
+from collections.abc import AsyncIterator
+
+from dishka import Provider, Scope, make_async_container, provide
+from dishka.integrations.fastapi import FastapiProvider
+from redis.asyncio import Redis
+from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
+
+from app.bot.client import MaxApiClient
+from app.core.config import Settings
+from app.core.database import get_session
+from app.core.db_helper import db_helper
+from app.api.services.auth_service import AuthService
+from app.api.services.broadcast_service import BroadcastService
+from app.api.services.chat_service import ChatService
+from app.api.services.delivery_service import DeliveryService
+from app.api.services.message_service import MessageService
+from app.repositories.broadcast_repository import BroadcastRepository
+from app.repositories.chat_repository import ChatRepository
+from app.repositories.delivery_queue_repository import DeliveryQueueRepository
+from app.repositories.message_repository import MessageRepository
+from app.repositories.user_repository import UserRepository
+from app.utils.rate_limiter import SimpleRateLimiter
+
+
+class AppProvider(Provider):
+    """
+    DI-нода приложения.
+
+    В этом классе зафиксирована схема сборки приложения:
+    инфраструктура (`Settings`, PostgreSQL, Redis, MAX API client) создается
+    отдельно от use-case (`BroadcastService`). Так бизнес-логика не знает,
+    как именно создаются подключения и внешние клиенты.
+    """
+
+    @provide(scope=Scope.APP)
+    def provide_settings(self) -> Settings:
+        """Возвращает Settings (тип: pydantic BaseSettings) в Scope.APP."""
+
+        return Settings()
+
+    @provide(scope=Scope.APP)
+    def provide_engine(self) -> AsyncEngine:
+        """Возвращает AsyncEngine для PostgreSQL, общий для всего приложения."""
+
+        return db_helper.engine
+
+    @provide(scope=Scope.REQUEST)
+    async def provide_session(self) -> AsyncIterator[AsyncSession]:
+        """Yield AsyncSession (Scope.REQUEST) для репозиториев и сервисов."""
+
+        async for session in get_session():
+            yield session
+
+    @provide(scope=Scope.APP)
+    def provide_redis(self, settings: Settings) -> Redis:
+        """Создает Redis-клиент из settings.redis_url."""
+
+        return Redis.from_url(settings.redis_url, decode_responses=False)
+
+    @provide(scope=Scope.REQUEST)
+    def provide_broadcast_repository(self) -> BroadcastRepository:
+        """Репозиторий таблицы BroadcastLog."""
+
+        return BroadcastRepository()
+
+    @provide(scope=Scope.REQUEST)
+    def provide_chat_repository(self) -> ChatRepository:
+        return ChatRepository()
+
+    @provide(scope=Scope.REQUEST)
+    def provide_message_repository(self) -> MessageRepository:
+        return MessageRepository()
+
+    @provide(scope=Scope.REQUEST)
+    def provide_delivery_queue_repository(self) -> DeliveryQueueRepository:
+        return DeliveryQueueRepository()
+
+    @provide(scope=Scope.REQUEST)
+    def provide_user_repository(self) -> UserRepository:
+        return UserRepository()
+
+    @provide(scope=Scope.APP)
+    def provide_max_client(self, settings: Settings) -> MaxApiClient:
+        """HTTP-клиент MAX API с base_url/token/timeout из настроек."""
+
+        return MaxApiClient(
+            base_url=settings.max_api_base_url,
+            token=settings.max_token,
+            timeout=settings.max_request_timeout,
+        )
+
+    @provide(scope=Scope.APP)
+    def provide_rate_limiter(self, settings: Settings) -> SimpleRateLimiter:
+        """Ограничитель RPS для исходящих вызовов MAX API."""
+
+        return SimpleRateLimiter(settings.max_broadcast_rps)
+
+    @provide(scope=Scope.REQUEST)
+    def provide_broadcast_service(
+        self,
+        client: MaxApiClient,
+        limiter: SimpleRateLimiter,
+        session: AsyncSession,
+        repository: BroadcastRepository,
+    ) -> BroadcastService:
+        """Собирает BroadcastService и передает зависимости по типам."""
+
+        return BroadcastService(
+            client=client,
+            limiter=limiter,
+            session=session,
+            repository=repository,
+        )
+
+    @provide(scope=Scope.REQUEST)
+    def provide_delivery_service(
+        self,
+        session: AsyncSession,
+        chat_repository: ChatRepository,
+        message_repository: MessageRepository,
+        delivery_queue_repository: DeliveryQueueRepository,
+    ) -> DeliveryService:
+        """Собирает DeliveryService для API-операций очереди доставки."""
+        return DeliveryService(
+            session=session,
+            chat_repository=chat_repository,
+            message_repository=message_repository,
+            delivery_queue_repository=delivery_queue_repository,
+        )
+
+    @provide(scope=Scope.REQUEST)
+    def provide_chat_service(
+        self,
+        session: AsyncSession,
+        chat_repository: ChatRepository,
+    ) -> ChatService:
+        return ChatService(
+            session=session,
+            chat_repository=chat_repository,
+        )
+
+    @provide(scope=Scope.REQUEST)
+    def provide_message_service(
+        self,
+        session: AsyncSession,
+        message_repository: MessageRepository,
+        user_repository: UserRepository,
+        delivery_queue_repository: DeliveryQueueRepository,
+    ) -> MessageService:
+        return MessageService(
+            session=session,
+            message_repository=message_repository,
+            user_repository=user_repository,
+            delivery_queue_repository=delivery_queue_repository,
+        )
+
+    @provide(scope=Scope.REQUEST)
+    def provide_auth_service(
+        self,
+        session: AsyncSession,
+        user_repository: UserRepository,
+        settings: Settings,
+    ) -> AuthService:
+        return AuthService(
+            session=session,
+            user_repository=user_repository,
+            settings=settings,
+        )
+
+
+def create_container():
+    """Создает корневой async DI-контейнер приложения."""
+
+    return make_async_container(AppProvider(), FastapiProvider())

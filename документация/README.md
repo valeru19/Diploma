@@ -1,0 +1,33 @@
+# Documentation — bot-max-pstu
+
+Документация проекта рассылочного бота для деканата ПНИПУ на платформе MAX.
+
+## Код приложения в этом репозитории
+
+Исходники актуальной версии лежат в корне монорепозитория:
+
+- `max-backend/` — FastAPI, Celery, PostgreSQL, Redis (см. `README.md` внутри каталога).
+- `max-frontend/` — Vite + React mini app (см. `README.md` внутри каталога).
+
+Каталог `max-bot/` считается устаревшим и удалён в пользу `max-backend/`.
+
+## Структура
+
+- `ДОРОЖНАЯ_КАРТА_MVP.md` — дорожная карта MVP и приоритеты этапов.
+- `ЖУРНАЛ_РАЗРАБОТКИ.md` — журнал ключевых решений и хода работ.
+- `ПОЯСНИТЕЛЬНАЯ_ЗАПИСКА_К_ДИАГРАММАМ_C4.md` — пояснительная записка к C4-моделям.
+- `отчет_практика_текст_для_Word.md` — текст отчёта по практике.
+- `ngrok_инструкция.md` — инструкция по локальному тестированию mini app через ngrok.
+- `диаграммы C4/` — диаграммы C4 в формате PlantUML (`context-diagram`, `container-diagram`, `component-diagram`, `class-diagram`) и набор `lib/` со спрайтами/макросами C4.
+- `схемы БД/` — модель БД в формате DBML (`max-bot-database.dbml`) и редактируемая схема для draw.io (`max-bot-database.drawio`).
+
+## Связанные репозитории
+
+- Backend (FastAPI + Celery + PostgreSQL): <https://git.next-core.ru/project/bot-max-pstu/max-backend>
+- Frontend (Vite + React + TypeScript mini app): <https://git.next-core.ru/project/bot-max-pstu/max-frontend>
+
+## Как открывать
+
+- `.puml` — PlantUML, рендерится через расширение PlantUML в VS Code/IntelliJ либо `plantuml -tpng <file>`.
+- `.drawio` — открывается в [diagrams.net](https://app.diagrams.net) или в расширении Draw.io Integration в VS Code.
+- `.dbml` — открывается в [dbdiagram.io](https://dbdiagram.io) или конвертируется в SQL/PostgreSQL через `dbml2sql`.

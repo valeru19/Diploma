@@ -1,0 +1,81 @@
+// MAX Broadcast Bot — физическая схема (PostgreSQL)
+// Импорт: https://dbdiagram.io — Import → DBML
+// Соответствует ORM: max-bot/app/models/*
+
+Table users {
+  primary_key int [pk, increment, note: 'Суррогатный PK (Base)']
+  max_user_id bigint [not null, unique, note: 'Идентификатор пользователя в MAX']
+  username varchar(255) [note: 'Логин в MAX, опционально']
+  display_name varchar(255) [note: 'Отображаемое имя']
+  password_verified boolean [not null, default: false, note: 'Пароль деканата подтверждён']
+  password_verified_at timestamptz [note: 'Когда подтвердили пароль']
+  last_login_at timestamptz [note: 'Последний успешный вход']
+  created_at timestamptz [not null, note: 'server_default now()']
+  updated_at timestamptz [not null, note: 'onupdate now()']
+
+  indexes {
+    max_user_id [name: 'ix_users_max_user_id']
+  }
+}
+
+Table chats {
+  primary_key int [pk, increment]
+  max_chat_id bigint [not null, unique, note: 'ID чата в MAX API']
+  title varchar(255) [note: 'Локальное имя беседы']
+  is_active boolean [not null, default: true, note: 'False — доставка в чат не выполняется']
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+
+  indexes {
+    max_chat_id [name: 'ix_chats_max_chat_id']
+  }
+}
+
+Table messages {
+  primary_key int [pk, increment]
+  author_primary_key int [null, ref: > users.primary_key, note: 'Кто создал; NULL — системное']
+  text varchar(4000) [not null, note: 'Текст рассылки']
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+
+  indexes {
+    author_primary_key [name: 'ix_messages_author_primary_key']
+  }
+}
+
+Table delivery_queues {
+  primary_key int [pk, increment]
+  message_primary_key int [not null, ref: > messages.primary_key]
+  chat_primary_key int [not null, ref: > chats.primary_key]
+  scheduled_at timestamptz [not null, note: 'Когда можно забирать в работу']
+  delivered_at timestamptz [null, note: 'Успешная отправка']
+  status varchar(32) [not null, default: 'pending', note: 'pending/queued/…']
+  attempts int [not null, default: 0]
+  last_error varchar(1000) [null]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+
+  indexes {
+    (message_primary_key, chat_primary_key) [unique, name: 'uq_delivery_queue_message_chat']
+    message_primary_key [name: 'ix_delivery_queues_message_primary_key']
+    chat_primary_key [name: 'ix_delivery_queues_chat_primary_key']
+    scheduled_at [name: 'ix_delivery_queues_scheduled_at']
+    status [name: 'ix_delivery_queues_status']
+  }
+}
+
+Table broadcast_logs {
+  primary_key int [pk, increment]
+  initiated_by bigint [not null, note: 'User PK или 0 для системы']
+  message_primary_key int [null, ref: > messages.primary_key]
+  chat_id bigint [not null, note: 'MAX chat id (без FK на chats)']
+  sent int [not null, note: 'Флаг успеха (0/1)']
+  failed int [not null, note: 'Флаг ошибки (0/1)']
+  source varchar(32) [not null, default: 'bot', note: 'startup/api/worker']
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+
+  indexes {
+    message_primary_key [name: 'ix_broadcast_logs_message_primary_key']
+  }
+}

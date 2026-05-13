@@ -1,0 +1,16 @@
+# Drawio
+*.drawio.bkp
+*.dtmp
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Editors
+.idea/
+.vscode/
+*.swp
+
+# PlantUML/Graphviz local renders
+*.png.tmp
+out/

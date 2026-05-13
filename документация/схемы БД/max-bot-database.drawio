@@ -1,0 +1,184 @@
+<mxfile host="app.diagrams.net" modified="2026-05-09T00:00:00.000Z" agent="Cursor" version="22.1.0" type="device">
+  <diagram id="logical-er" name="Логическая схема (концептуальная ER)">
+    <mxGraphModel dx="1400" dy="850" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1600" pageHeight="900" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="L_bg" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#F8FAFC;strokeColor=#CBD5F5;dashed=1;dashPattern=8 8;fontSize=12;fontColor=#64748B;align=left;verticalAlign=top;" value="Контекст: авторизация сотрудника деканата (MAX), учёт сообщений и очередей доставки бота.&#xa;Связи — смысловые отношения без типов СУБД." vertex="1">
+          <mxGeometry height="120" width="1520" x="40" y="20" as="geometry" />
+        </mxCell>
+        <mxCell id="L_user" parent="1" style="shape=ext;double=1;rounded=1;whiteSpace=wrap;html=1;fillColor=#E8F4FC;strokeColor=#0B6E99;strokeWidth=2;fontColor=#0C3D5A;align=left;verticalAlign=top;spacing=12;fontSize=12;" value="&lt;b style=&quot;font-size:14px&quot;&gt;Сотрудник (User)&lt;/b&gt;&lt;hr/&gt;• Внутренний идентификатор&#xa;• Идентификатор в MAX&#xa;• Профиль (имя, username)&#xa;• Подтверждение доступа паролем деканата&#xa;• Метки входа" vertex="1">
+          <mxGeometry height="160" width="260" x="120" y="220" as="geometry" />
+        </mxCell>
+        <mxCell id="L_chat" parent="1" style="shape=ext;double=1;rounded=1;whiteSpace=wrap;html=1;fillColor=#F3E8FF;strokeColor=#7C3AED;strokeWidth=2;fontColor=#4C1D95;align=left;verticalAlign=top;spacing=12;fontSize=12;" value="&lt;b style=&quot;font-size:14px&quot;&gt;Беседа MAX (Chat)&lt;/b&gt;&lt;hr/&gt;• Внешний id чата в платформе&#xa;• Локальное название&#xa;• Признак активности для доставки" vertex="1">
+          <mxGeometry height="140" width="260" x="620" y="200" as="geometry" />
+        </mxCell>
+        <mxCell id="L_msg" parent="1" style="shape=ext;double=1;rounded=1;whiteSpace=wrap;html=1;fillColor=#ECFDF5;strokeColor=#059669;strokeWidth=2;fontColor=#064E3B;align=left;verticalAlign=top;spacing=12;fontSize=12;" value="&lt;b style=&quot;font-size:14px&quot;&gt;Сообщение рассылки (Message)&lt;/b&gt;&lt;hr/&gt;• Текст уведомления&#xa;• Связь с автором (опционально)&#xa;• Используется для множества доставок" vertex="1">
+          <mxGeometry height="130" width="280" x="100" y="480" as="geometry" />
+        </mxCell>
+        <mxCell id="L_q" parent="1" style="shape=ext;double=1;rounded=1;whiteSpace=wrap;html=1;fillColor=#FFF7ED;strokeColor=#EA580C;strokeWidth=2;fontColor=#7C2D12;align=left;verticalAlign=top;spacing=12;fontSize=12;" value="&lt;b style=&quot;font-size:14px&quot;&gt;Задача доставки (DeliveryQueue)&lt;/b&gt;&lt;hr/&gt;• Пара «сообщение → беседа»&#xa;• Плановое и фактическое время&#xa;• Статус жизненного цикла и попытки&#xa;• Уникальность пары сообщение+чат" vertex="1">
+          <mxGeometry height="150" width="300" x="560" y="460" as="geometry" />
+        </mxCell>
+        <mxCell id="L_log" parent="1" style="shape=ext;double=1;rounded=1;whiteSpace=wrap;html=1;fillColor=#FEF2F2;strokeColor=#DC2626;strokeWidth=2;fontColor=#7F1D1D;align=left;verticalAlign=top;spacing=12;fontSize=12;" value="&lt;b style=&quot;font-size:14px&quot;&gt;Журнал отправок (BroadcastLog)&lt;/b&gt;&lt;hr/&gt;• Кто инициировал&#xa;• Ссылка на сообщение (если есть)&#xa;• Целевой MAX chat id&#xa;• Итог: успех / ошибка, источник сценария" vertex="1">
+          <mxGeometry height="150" width="300" x="1040" y="460" as="geometry" />
+        </mxCell>
+        <mxCell id="L_e1" edge="1" parent="1" source="L_user" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeWidth=2;strokeColor=#0B6E99;endArrow=ERmany;startArrow=ERone;endFill=0;startFill=0;exitX=0.5;exitY=1;entryX=0.35;entryY=0;" target="L_msg" value="создаёт">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="L_e2" edge="1" parent="1" source="L_msg" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeWidth=2;strokeColor=#059669;endArrow=ERmany;startArrow=ERone;endFill=0;startFill=0;exitX=1;exitY=0.5;entryX=0;entryY=0.35;" target="L_q" value="порождает">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="L_e3" edge="1" parent="1" source="L_chat" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeWidth=2;strokeColor=#7C3AED;endArrow=ERmany;startArrow=ERone;endFill=0;startFill=0;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" target="L_q" value="целевой чат">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="L_e4" edge="1" parent="1" source="L_msg" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeWidth=2;strokeColor=#DC2626;endArrow=ERmany;startArrow=ERzeroToOne;endFill=0;startFill=0;exitX=1;exitY=0.75;entryX=0;entryY=0.35;dashed=1;" target="L_log" value="учёт попытки (0..n)">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="920" y="578" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+  <diagram id="physical-er" name="Физическая схема (PostgreSQL)">
+    <mxGraphModel dx="1600" dy="900" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1800" pageHeight="1000" math="0" shadow="0">
+      <root>
+        <mxCell id="0p" />
+        <mxCell id="1p" parent="0p" />
+        <mxCell id="P_title" parent="1p" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#F1F5F9;strokeColor=#94A3B8;align=left;verticalAlign=middle;fontSize=13;fontStyle=1" value="Физическая модель — таблицы PostgreSQL (имена колонок и типы по SQLAlchemy / миграциям). PK: primary_key на всех сущностях (Base)." vertex="1">
+          <mxGeometry height="48" width="1720" x="40" y="20" as="geometry" />
+        </mxCell>
+        <mxCell id="P_users" parent="1p" style="swimlane;startSize=28;rounded=1;shadow=1;fontStyle=1;fillColor=#DBEAFE;strokeColor=#2563EB;fontColor=#1E3A8A;html=1;align=left;childLayout=stackLayout;horizontal=1;resizeParent=1;resizeParentMax=0;collapsible=0;marginBottom=0;swimlaneFillColor=#FFFFFF;" value="users" vertex="1">
+          <mxGeometry height="220" width="280" x="60" y="100" as="geometry" />
+        </mxCell>
+        <mxCell id="P_users_r1" parent="P_users" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;fontFamily=Consolas;fontSize=11;spacingLeft=10;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;" value="&lt;b&gt;PK&lt;/b&gt; primary_key — INTEGER, SERIAL" vertex="1">
+          <mxGeometry height="26" width="280" y="28" as="geometry" />
+        </mxCell>
+        <mxCell id="P_users_r2" parent="P_users" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;fontFamily=Consolas;fontSize=11;spacingLeft=10;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;" value="&lt;b&gt;UQ&lt;/b&gt; max_user_id — BIGINT, NOT NULL, INDEX" vertex="1">
+          <mxGeometry height="26" width="280" as="geometry" />
+        </mxCell>
+        <mxCell id="P_users_r3" parent="P_users" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;fontFamily=Consolas;fontSize=11;spacingLeft=10;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;" value="username — VARCHAR(255), NULL" vertex="1">
+          <mxGeometry height="26" width="280" as="geometry" />
+        </mxCell>
+        <mxCell id="P_users_r4" parent="P_users" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;fontFamily=Consolas;fontSize=11;spacingLeft=10;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;" value="display_name — VARCHAR(255), NULL" vertex="1">
+          <mxGeometry height="26" width="280" as="geometry" />
+        </mxCell>
+        <mxCell id="P_users_r5" parent="P_users" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;fontFamily=Consolas;fontSize=11;spacingLeft=10;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;" value="password_verified — BOOLEAN, NOT NULL, DEFAULT false" vertex="1">
+          <mxGeometry height="26" width="280" as="geometry" />
+        </mxCell>
+        <mxCell id="P_users_r6" parent="P_users" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;fontFamily=Consolas;fontSize=11;spacingLeft=10;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;" value="password_verified_at — TIMESTAMPTZ, NULL" vertex="1">
+          <mxGeometry height="26" width="280" as="geometry" />
+        </mxCell>
+        <mxCell id="P_users_r7" parent="P_users" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;fontFamily=Consolas;fontSize=11;spacingLeft=10;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;" value="last_login_at — TIMESTAMPTZ, NULL" vertex="1">
+          <mxGeometry height="26" width="280" as="geometry" />
+        </mxCell>
+        <mxCell id="P_users_r8" parent="P_users" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;fontFamily=Consolas;fontSize=11;spacingLeft=10;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;" value="created_at, updated_at — TIMESTAMPTZ, NOT NULL" vertex="1">
+          <mxGeometry height="26" width="280" as="geometry" />
+        </mxCell>
+        <mxCell id="P_chats" parent="1p" style="swimlane;startSize=28;rounded=1;shadow=1;fontStyle=1;fillColor=#EDE9FE;strokeColor=#7C3AED;fontColor=#4C1D95;html=1;align=left;childLayout=stackLayout;horizontal=1;resizeParent=1;resizeParentMax=0;collapsible=0;marginBottom=0;swimlaneFillColor=#FFFFFF;" value="chats" vertex="1">
+          <mxGeometry height="166" width="280" x="420" y="100" as="geometry" />
+        </mxCell>
+        <mxCell id="P_chats_r1" parent="P_chats" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;fontFamily=Consolas;fontSize=11;spacingLeft=10;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;" value="&lt;b&gt;PK&lt;/b&gt; primary_key — INTEGER, SERIAL" vertex="1">
+          <mxGeometry height="26" width="280" y="28" as="geometry" />
+        </mxCell>
+        <mxCell id="P_chats_r2" parent="P_chats" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;fontFamily=Consolas;fontSize=11;spacingLeft=10;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;" value="&lt;b&gt;UQ&lt;/b&gt; max_chat_id — BIGINT, NOT NULL, INDEX" vertex="1">
+          <mxGeometry height="26" width="280" as="geometry" />
+        </mxCell>
+        <mxCell id="P_chats_r3" parent="P_chats" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;fontFamily=Consolas;fontSize=11;spacingLeft=10;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;" value="title — VARCHAR(255), NULL" vertex="1">
+          <mxGeometry height="26" width="280" as="geometry" />
+        </mxCell>
+        <mxCell id="P_chats_r4" parent="P_chats" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;fontFamily=Consolas;fontSize=11;spacingLeft=10;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;" value="is_active — BOOLEAN, NOT NULL, DEFAULT true" vertex="1">
+          <mxGeometry height="26" width="280" as="geometry" />
+        </mxCell>
+        <mxCell id="P_chats_r5" parent="P_chats" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;fontFamily=Consolas;fontSize=11;spacingLeft=10;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;" value="created_at, updated_at — TIMESTAMPTZ, NOT NULL" vertex="1">
+          <mxGeometry height="26" width="280" as="geometry" />
+        </mxCell>
+        <mxCell id="P_msgs" parent="1p" style="swimlane;startSize=28;rounded=1;shadow=1;fontStyle=1;fillColor=#D1FAE5;strokeColor=#059669;fontColor=#064E3B;html=1;align=left;childLayout=stackLayout;horizontal=1;resizeParent=1;resizeParentMax=0;collapsible=0;marginBottom=0;swimlaneFillColor=#FFFFFF;" value="messages" vertex="1">
+          <mxGeometry height="140" width="300" x="60" y="400" as="geometry" />
+        </mxCell>
+        <mxCell id="P_msgs_r1" parent="P_msgs" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;fontFamily=Consolas;fontSize=11;spacingLeft=10;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;" value="&lt;b&gt;PK&lt;/b&gt; primary_key — INTEGER, SERIAL" vertex="1">
+          <mxGeometry height="26" width="300" y="28" as="geometry" />
+        </mxCell>
+        <mxCell id="P_msgs_r2" parent="P_msgs" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;fontFamily=Consolas;fontSize=11;spacingLeft=10;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;" value="&lt;b&gt;FK&lt;/b&gt; author_primary_key → users.primary_key, NULL, INDEX" vertex="1">
+          <mxGeometry height="26" width="300" as="geometry" />
+        </mxCell>
+        <mxCell id="P_msgs_r3" parent="P_msgs" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;fontFamily=Consolas;fontSize=11;spacingLeft=10;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;" value="text — VARCHAR(4000), NOT NULL" vertex="1">
+          <mxGeometry height="26" width="300" as="geometry" />
+        </mxCell>
+        <mxCell id="P_msgs_r4" parent="P_msgs" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;fontFamily=Consolas;fontSize=11;spacingLeft=10;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;" value="created_at, updated_at — TIMESTAMPTZ, NOT NULL" vertex="1">
+          <mxGeometry height="26" width="300" as="geometry" />
+        </mxCell>
+        <mxCell id="P_dq" parent="1p" style="swimlane;startSize=28;rounded=1;shadow=1;fontStyle=1;fillColor=#FFEDD5;strokeColor=#EA580C;fontColor=#7C2D12;html=1;align=left;childLayout=stackLayout;horizontal=1;resizeParent=1;resizeParentMax=0;collapsible=0;marginBottom=0;swimlaneFillColor=#FFFFFF;" value="delivery_queues" vertex="1">
+          <mxGeometry height="244" width="320" x="480" y="380" as="geometry" />
+        </mxCell>
+        <mxCell id="P_dq_r1" parent="P_dq" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;fontFamily=Consolas;fontSize=11;spacingLeft=10;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;" value="&lt;b&gt;PK&lt;/b&gt; primary_key — INTEGER, SERIAL" vertex="1">
+          <mxGeometry height="26" width="320" y="28" as="geometry" />
+        </mxCell>
+        <mxCell id="P_dq_r2" parent="P_dq" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;fontFamily=Consolas;fontSize=11;spacingLeft=10;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;" value="&lt;b&gt;FK&lt;/b&gt; message_primary_key → messages.primary_key, NOT NULL, INDEX" vertex="1">
+          <mxGeometry height="26" width="320" as="geometry" />
+        </mxCell>
+        <mxCell id="P_dq_r3" parent="P_dq" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;fontFamily=Consolas;fontSize=11;spacingLeft=10;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;" value="&lt;b&gt;FK&lt;/b&gt; chat_primary_key → chats.primary_key, NOT NULL, INDEX" vertex="1">
+          <mxGeometry height="26" width="320" as="geometry" />
+        </mxCell>
+        <mxCell id="P_dq_r4" parent="P_dq" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;fontFamily=Consolas;fontSize=11;spacingLeft=10;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;" value="scheduled_at — TIMESTAMPTZ, NOT NULL, INDEX" vertex="1">
+          <mxGeometry height="26" width="320" as="geometry" />
+        </mxCell>
+        <mxCell id="P_dq_r5" parent="P_dq" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;fontFamily=Consolas;fontSize=11;spacingLeft=10;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;" value="delivered_at — TIMESTAMPTZ, NULL" vertex="1">
+          <mxGeometry height="26" width="320" as="geometry" />
+        </mxCell>
+        <mxCell id="P_dq_r6" parent="P_dq" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;fontFamily=Consolas;fontSize=11;spacingLeft=10;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;" value="status — VARCHAR(32), NOT NULL, INDEX, DEFAULT 'pending'" vertex="1">
+          <mxGeometry height="26" width="320" as="geometry" />
+        </mxCell>
+        <mxCell id="P_dq_r7" parent="P_dq" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;fontFamily=Consolas;fontSize=11;spacingLeft=10;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;" value="attempts — INTEGER, NOT NULL, DEFAULT 0" vertex="1">
+          <mxGeometry height="26" width="320" as="geometry" />
+        </mxCell>
+        <mxCell id="P_dq_r8" parent="P_dq" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;fontFamily=Consolas;fontSize=11;spacingLeft=10;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;" value="last_error — VARCHAR(1000), NULL" vertex="1">
+          <mxGeometry height="26" width="320" as="geometry" />
+        </mxCell>
+        <mxCell id="P_dq_r9" parent="P_dq" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;fontFamily=Consolas;fontSize=11;spacingLeft=10;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;" value="&lt;b&gt;UQ&lt;/b&gt; (message_primary_key, chat_primary_key)" vertex="1">
+          <mxGeometry height="26" width="320" as="geometry" />
+        </mxCell>
+        <mxCell id="P_dq_r10" parent="P_dq" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;fontFamily=Consolas;fontSize=11;spacingLeft=10;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;" value="created_at, updated_at — TIMESTAMPTZ, NOT NULL" vertex="1">
+          <mxGeometry height="26" width="320" as="geometry" />
+        </mxCell>
+        <mxCell id="P_bl" parent="1p" style="swimlane;startSize=28;rounded=1;shadow=1;fontStyle=1;fillColor=#FEE2E2;strokeColor=#DC2626;fontColor=#7F1D1D;html=1;align=left;childLayout=stackLayout;horizontal=1;resizeParent=1;resizeParentMax=0;collapsible=0;marginBottom=0;swimlaneFillColor=#FFFFFF;" value="broadcast_logs" vertex="1">
+          <mxGeometry height="192" width="320" x="920" y="400" as="geometry" />
+        </mxCell>
+        <mxCell id="P_bl_r1" parent="P_bl" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;fontFamily=Consolas;fontSize=11;spacingLeft=10;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;" value="&lt;b&gt;PK&lt;/b&gt; primary_key — INTEGER, SERIAL" vertex="1">
+          <mxGeometry height="26" width="320" y="28" as="geometry" />
+        </mxCell>
+        <mxCell id="P_bl_r2" parent="P_bl" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;fontFamily=Consolas;fontSize=11;spacingLeft=10;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;" value="initiated_by — BIGINT, NOT NULL (User PK или 0)" vertex="1">
+          <mxGeometry height="26" width="320" as="geometry" />
+        </mxCell>
+        <mxCell id="P_bl_r3" parent="P_bl" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;fontFamily=Consolas;fontSize=11;spacingLeft=10;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;" value="&lt;b&gt;FK&lt;/b&gt; message_primary_key → messages.primary_key, NULL, INDEX" vertex="1">
+          <mxGeometry height="26" width="320" as="geometry" />
+        </mxCell>
+        <mxCell id="P_bl_r4" parent="P_bl" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;fontFamily=Consolas;fontSize=11;spacingLeft=10;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;" value="chat_id — BIGINT, NOT NULL (MAX id, без FK на chats)" vertex="1">
+          <mxGeometry height="26" width="320" as="geometry" />
+        </mxCell>
+        <mxCell id="P_bl_r5" parent="P_bl" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;fontFamily=Consolas;fontSize=11;spacingLeft=10;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;" value="sent, failed — INTEGER, NOT NULL" vertex="1">
+          <mxGeometry height="26" width="320" as="geometry" />
+        </mxCell>
+        <mxCell id="P_bl_r6" parent="P_bl" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;fontFamily=Consolas;fontSize=11;spacingLeft=10;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;" value="source — VARCHAR(32), NOT NULL, DEFAULT 'bot'" vertex="1">
+          <mxGeometry height="26" width="320" as="geometry" />
+        </mxCell>
+        <mxCell id="P_bl_r7" parent="P_bl" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;fontFamily=Consolas;fontSize=11;spacingLeft=10;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;" value="created_at, updated_at — TIMESTAMPTZ, NOT NULL" vertex="1">
+          <mxGeometry height="26" width="320" as="geometry" />
+        </mxCell>
+        <mxCell id="P_fk1" edge="1" parent="1p" source="P_users" style="edgeStyle=orthogonalEdgeStyle;rounded=1;strokeWidth=2;strokeColor=#2563EB;endArrow=ERmany;startArrow=ERone;endFill=0;startFill=0;html=1;exitX=0.5;exitY=1;entryX=0.25;entryY=0;" target="P_msgs" value="author">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="P_fk2" edge="1" parent="1p" source="P_msgs" style="edgeStyle=orthogonalEdgeStyle;rounded=1;strokeWidth=2;strokeColor=#059669;endArrow=ERmany;startArrow=ERone;endFill=0;startFill=0;html=1;exitX=1;exitY=0.35;entryX=0;entryY=0.25;" target="P_dq" value="message">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="P_fk3" edge="1" parent="1p" source="P_chats" style="edgeStyle=orthogonalEdgeStyle;rounded=1;strokeWidth=2;strokeColor=#7C3AED;endArrow=ERmany;startArrow=ERone;endFill=0;startFill=0;html=1;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" target="P_dq" value="chat">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="P_fk4" edge="1" parent="1p" source="P_msgs" style="edgeStyle=orthogonalEdgeStyle;rounded=1;strokeWidth=2;strokeColor=#DC2626;endArrow=ERmany;startArrow=ERzeroToOne;endFill=0;startFill=0;html=1;exitX=1;exitY=0.65;entryX=0;entryY=0.4;dashed=1;" target="P_bl" value="message (opt)">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

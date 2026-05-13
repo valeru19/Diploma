@@ -1,0 +1,62 @@
+import { apiClient } from "@/api/client";
+
+export interface DeliveryQueueItemDTO {
+  primary_key: number;
+  message_primary_key: number;
+  chat_primary_key: number;
+  max_chat_id: number;
+  text: string;
+  scheduled_at: string;
+  delivered_at: string | null;
+  status: string;
+  attempts: number;
+  last_error: string | null;
+}
+
+export interface DeliveryQueuePageDTO {
+  items: DeliveryQueueItemDTO[];
+  total: number;
+}
+
+export async function listDeliveriesPage(skip: number, limit: number): Promise<DeliveryQueuePageDTO> {
+  const { data } = await apiClient.get<DeliveryQueuePageDTO>("/deliveries", {
+    params: { skip, limit },
+  });
+  return data;
+}
+
+export interface DeliveryCreatePayload {
+  message_primary_key: number;
+  chat_ids: number[];
+  source?: string;
+  scheduled_at?: string | null;
+}
+
+export async function sendNow(payload: DeliveryCreatePayload) {
+  const { data } = await apiClient.post("/deliveries/send-now", {
+    message_primary_key: payload.message_primary_key,
+    chat_ids: payload.chat_ids,
+    source: payload.source ?? "web",
+  });
+  return data;
+}
+
+export async function scheduleDelivery(payload: DeliveryCreatePayload) {
+  const { data } = await apiClient.post("/deliveries/schedule", {
+    message_primary_key: payload.message_primary_key,
+    chat_ids: payload.chat_ids,
+    source: payload.source ?? "web",
+    scheduled_at: payload.scheduled_at ?? null,
+  });
+  return data;
+}
+
+export async function cancelDelivery(primaryKey: number): Promise<DeliveryQueueItemDTO> {
+  const { data } = await apiClient.post<DeliveryQueueItemDTO>(`/deliveries/${primaryKey}/cancel`);
+  return data;
+}
+
+export async function getDeliveryItem(primaryKey: number): Promise<DeliveryQueueItemDTO> {
+  const { data } = await apiClient.get<DeliveryQueueItemDTO>(`/deliveries/${primaryKey}`);
+  return data;
+}
