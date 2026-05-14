@@ -3,6 +3,9 @@ import { Navigate, useLocation } from "react-router-dom";
 
 import { useAuth } from "@/auth/AuthContext";
 
+/**
+ * Защита маршрутов: при отсутствии токена — редирект на `/auth` с сохранением `location` для возврата.
+ */
 export function RequireAuth({ children }: { children: ReactNode }) {
   const { isAuthenticated } = useAuth();
   const location = useLocation();

@@ -1,15 +1,28 @@
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.dto.chat import ChatCreateRequestDTO, ChatDTO, ChatUpdateRequestDTO
-from app.core.exceptions import NotFoundException
+from app.api.dto.chat import (
+    ChatCreateRequestDTO,
+    ChatDTO,
+    ChatUpdateRequestDTO,
+    MaxPlatformChatDTO,
+)
+from app.bot.client import MaxApiClient
+from app.bot.max_chat_payload import extract_chat_id, extract_chat_title
+from app.core.exceptions import NotFoundException, ValidationException
 from app.models.chat import Chat
 from app.repositories.chat_repository import ChatRepository
 
 
 class ChatService:
-    def __init__(self, session: AsyncSession, chat_repository: ChatRepository) -> None:
+    def __init__(
+        self,
+        session: AsyncSession,
+        chat_repository: ChatRepository,
+        max_client: MaxApiClient,
+    ) -> None:
         self._session = session
         self._chat_repository = chat_repository
+        self._max_client = max_client
 
     async def create(self, payload: ChatCreateRequestDTO) -> ChatDTO:
         """
@@ -18,6 +31,17 @@ class ChatService:
         2) создаем локальную запись chats;
         3) возвращаем внутренний primary_key для связей в DeliveryQueue.
         """
+        duplicate = await self._chat_repository.find_by_conditions(
+            self._session,
+            {"max_chat_id": payload.max_chat_id},
+            raise_if_not_found=False,
+        )
+        if duplicate is not None:
+            raise ValidationException(
+                "Беседа с таким max_chat_id уже есть в каталоге. "
+                "Используйте существующую запись или измените идентификатор."
+            )
+
         chat = await self._chat_repository.create(
             self._session,
             max_chat_id=payload.max_chat_id,
@@ -37,11 +61,67 @@ class ChatService:
             raise NotFoundException()
         return self._to_dto(chat)
 
-    async def list(self) -> list[ChatDTO]:
+    async def list_catalog(self) -> list[ChatDTO]:
         """Возвращает список всех локальных чатов, доступных для доставки."""
         chats = await self._chat_repository.get_all(self._session, order_by="primary_key")
         return [self._to_dto(chat) for chat in chats]
 
+    async def list_platform_bot_chats(self) -> list[MaxPlatformChatDTO]:
+        """
+        Беседы из MAX API, в которых состоит бот (тот же источник, что стартовая рассылка).
+
+        Локальный каталог `chats` может быть пустым: стартовая рассылка не создаёт там строки.
+        """
+        payload = await self._max_client.get_chats()
+        raw_items = payload.get("chats", [])
+        if not isinstance(raw_items, list):
+            return []
+
+        local = await self._chat_repository.get_all(self._session, order_by="primary_key")
+        by_max: dict[int, Chat] = {c.max_chat_id: c for c in local}
+
+        out: list[MaxPlatformChatDTO] = []
+        seen: set[int] = set()
+        for item in raw_items:
+            if not isinstance(item, dict):
+                continue
+            cid = extract_chat_id(item)
+            if cid is None or cid in seen:
+                continue
+            seen.add(cid)
+            title = extract_chat_title(item)
+            catalog = by_max.get(cid)
+            out.append(
+                MaxPlatformChatDTO(
+                    max_chat_id=cid,
+                    title=title,
+                    in_catalog=catalog is not None,
+                    catalog_primary_key=catalog.primary_key if catalog else None,
+                )
+            )
+        return out
+
+    async def sync_platform_chats_into_catalog(self) -> list[ChatDTO]:
+        """Создаёт недостающие строки `chats` по списку MAX и подтягивает названия."""
+        platform = await self.list_platform_bot_chats()
+        for row in platform:
+            existing = await self._chat_repository.find_by_conditions(
+                self._session,
+                {"max_chat_id": row.max_chat_id},
+                raise_if_not_found=False,
+            )
+            if existing is None:
+                await self._chat_repository.create(
+                    self._session,
+                    max_chat_id=row.max_chat_id,
+                    title=row.title,
+                    is_active=True,
+                )
+            elif row.title and (existing.title is None or existing.title.strip() == ""):
+                await self._chat_repository.update(self._session, existing.primary_key, title=row.title)
+
+        await self._session.flush()
+        return await self.list_catalog()
     async def update(self, primary_key: int, payload: ChatUpdateRequestDTO) -> ChatDTO:
         """Обновляет служебные поля чата (например, title/is_active)."""
         updates = payload.model_dump(exclude_unset=True)

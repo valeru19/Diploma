@@ -2,6 +2,8 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 
 import { MessageDTO, createMessage, deleteMessage, listMessages, updateMessage } from "@/api/messages";
 import { useAuth } from "@/auth/AuthContext";
+import { EmptyState } from "@/components/EmptyState";
+import { TableRowsSkeleton } from "@/components/Skeleton";
 import { extractApiError } from "@/lib/errors";
 import { readUserPrimaryKeyFromAccessToken } from "@/lib/jwt";
 
@@ -13,14 +15,18 @@ export function MessagesPage() {
   const [text, setText] = useState<string>("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<boolean>(false);
+  const [loadingList, setLoadingList] = useState<boolean>(true);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editingText, setEditingText] = useState<string>("");
 
   const reload = useCallback(async () => {
+    setLoadingList(true);
     try {
       setMessages(await listMessages());
     } catch (err: unknown) {
       setError(extractApiError(err) ?? "Не удалось получить список сообщений");
+    } finally {
+      setLoadingList(false);
     }
   }, []);
 
@@ -99,46 +105,46 @@ export function MessagesPage() {
           </div>
         </div>
       )}
-      <div className="card">
-        <h2>Новое сообщение</h2>
-        <p className="muted">
-          Текст для рассылки. Автор в БД: {authorPk !== null ? `#${authorPk}` : "не указан (ошибка токена)"}.
-        </p>
+      <div className="card card--surface">
+        <h2 className="page-section-title">Новое сообщение</h2>
         <form onSubmit={submit}>
-          <label htmlFor="message-text">Текст</label>
           <textarea
             id="message-text"
-            placeholder="Введите текст сообщения для рассылки"
+            aria-label="Текст нового сообщения"
+            placeholder="Текст сообщения"
             value={text}
             onChange={(event) => setText(event.target.value)}
             maxLength={4000}
           />
           <div className="row row--actions">
             <button type="submit" disabled={busy || !text.trim() || authorPk === null}>
-              {busy ? "Сохраняем..." : "Создать"}
+              {busy ? <span className="btn-sync__skeleton" aria-busy="true" /> : "Создать"}
             </button>
           </div>
         </form>
       </div>
 
-      <div className="card">
-        <h2>Сообщения</h2>
-        {messages.length === 0 ? (
-          <p className="muted">Пока пусто.</p>
+      <div className="card card--surface messages-list-card">
+        <h2 className="page-section-title">Сообщения</h2>
+        {loadingList ? (
+          <TableRowsSkeleton rows={6} />
+        ) : messages.length === 0 ? (
+          <EmptyState title="Сообщений пока нет" hint="Создайте первое сообщение — оно появится в этом списке." />
         ) : (
-          <table className="data-table">
-            <thead>
-              <tr>
-                <th>ID</th>
-                <th>Текст</th>
-                <th>Автор</th>
-                <th />
-              </tr>
-            </thead>
+          <div className="table-wrap table-wrap--wide">
+            <table className="data-table data-table--rows-hover">
+              <thead>
+                <tr>
+                  <th>Id</th>
+                  <th>Текст</th>
+                  <th>Автор</th>
+                  <th />
+                </tr>
+              </thead>
             <tbody>
               {messages.map((message) => (
                 <tr key={message.primary_key}>
-                  <td className="muted">#{message.primary_key}</td>
+                  <td className="muted data-table__id">#{message.primary_key}</td>
                   <td>
                     {editingId === message.primary_key ? (
                       <textarea
@@ -180,6 +186,7 @@ export function MessagesPage() {
               ))}
             </tbody>
           </table>
+          </div>
         )}
       </div>
     </>

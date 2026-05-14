@@ -1,3 +1,9 @@
+/**
+ * Общий HTTP-клиент (axios) для REST бэкенда.
+ *
+ * - `baseURL`: из `VITE_API_BASE_URL` или прокси `/api` в dev.
+ * - `setAccessToken`: выставляет Bearer для всех запросов (см. `AuthContext`).
+ */
 import axios, { AxiosInstance } from "axios";
 
 const BASE_URL = (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? "/api";

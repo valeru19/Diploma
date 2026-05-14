@@ -25,6 +25,14 @@ export async function listDeliveriesPage(skip: number, limit: number): Promise<D
   return data;
 }
 
+export interface DeliveryCreateResultDTO {
+  message_primary_key: number;
+  queue_item_primary_keys: number[];
+  scheduled_at: string;
+  created_count: number;
+  updated_count?: number;
+}
+
 export interface DeliveryCreatePayload {
   message_primary_key: number;
   chat_ids: number[];
@@ -32,8 +40,8 @@ export interface DeliveryCreatePayload {
   scheduled_at?: string | null;
 }
 
-export async function sendNow(payload: DeliveryCreatePayload) {
-  const { data } = await apiClient.post("/deliveries/send-now", {
+export async function sendNow(payload: DeliveryCreatePayload): Promise<DeliveryCreateResultDTO> {
+  const { data } = await apiClient.post<DeliveryCreateResultDTO>("/deliveries/send-now", {
     message_primary_key: payload.message_primary_key,
     chat_ids: payload.chat_ids,
     source: payload.source ?? "web",
@@ -41,8 +49,8 @@ export async function sendNow(payload: DeliveryCreatePayload) {
   return data;
 }
 
-export async function scheduleDelivery(payload: DeliveryCreatePayload) {
-  const { data } = await apiClient.post("/deliveries/schedule", {
+export async function scheduleDelivery(payload: DeliveryCreatePayload): Promise<DeliveryCreateResultDTO> {
+  const { data } = await apiClient.post<DeliveryCreateResultDTO>("/deliveries/schedule", {
     message_primary_key: payload.message_primary_key,
     chat_ids: payload.chat_ids,
     source: payload.source ?? "web",

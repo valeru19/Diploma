@@ -37,3 +37,14 @@ class ChatDTO(BaseModel):
     max_chat_id: int
     title: str | None
     is_active: bool
+
+
+class MaxPlatformChatDTO(BaseModel):
+    """Одна беседа из MAX GET /chats (где бот состоит) + флаг наличия в локальном каталоге."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    max_chat_id: int
+    title: str | None
+    in_catalog: bool
+    catalog_primary_key: int | None = None

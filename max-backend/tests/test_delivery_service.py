@@ -1,4 +1,4 @@
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime, timedelta, timezone
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -58,3 +58,139 @@ async def test_list_delivery_queue_page_delegates_to_repository() -> None:
     assert page.items == []
     assert page.total == 0
     repo.get_queue_items_paginated.assert_awaited_once_with(session, skip=5, limit=20)
+
+
+def _chat_mock(max_chat_id: int = -1, primary_key: int = 10) -> MagicMock:
+    chat = MagicMock()
+    chat.primary_key = primary_key
+    chat.max_chat_id = max_chat_id
+    return chat
+
+
+@pytest.mark.asyncio
+async def test_schedule_creates_when_no_existing_row() -> None:
+    session = AsyncMock()
+    future = datetime.now(UTC) + timedelta(hours=1)
+    chat = _chat_mock()
+    msg = MagicMock()
+    msg.primary_key = 7
+
+    msg_repo = MagicMock()
+    msg_repo.get_by_id = AsyncMock(return_value=msg)
+    chat_repo = MagicMock()
+    chat_repo.find_many_by_conditions = AsyncMock(return_value=[chat])
+
+    dq_item = MagicMock()
+    dq_item.primary_key = 100
+    dq_item.chat_primary_key = chat.primary_key
+
+    dq_repo = MagicMock()
+    dq_repo.find_by_conditions = AsyncMock(return_value=None)
+    dq_repo.create = AsyncMock(return_value=dq_item)
+    dq_repo.find_many_by_conditions = AsyncMock(return_value=[dq_item])
+
+    service = DeliveryService(session, chat_repo, msg_repo, dq_repo)
+    result = await service.schedule(7, [chat.max_chat_id], "api", future)
+
+    assert result.created_count == 1
+    assert result.updated_count == 0
+    dq_repo.create.assert_awaited_once()
+    session.flush.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_schedule_updates_pending_row() -> None:
+    session = AsyncMock()
+    future = datetime.now(UTC) + timedelta(hours=2)
+    chat = _chat_mock()
+    msg = MagicMock()
+    msg.primary_key = 7
+
+    existing = MagicMock()
+    existing.primary_key = 55
+    existing.status = "pending"
+
+    row = MagicMock()
+    dq_item = MagicMock()
+    dq_item.primary_key = 55
+    dq_item.chat_primary_key = chat.primary_key
+
+    msg_repo = MagicMock()
+    msg_repo.get_by_id = AsyncMock(return_value=msg)
+    chat_repo = MagicMock()
+    chat_repo.find_many_by_conditions = AsyncMock(return_value=[chat])
+    dq_repo = MagicMock()
+    dq_repo.find_by_conditions = AsyncMock(return_value=existing)
+    dq_repo.find_many_by_conditions = AsyncMock(return_value=[dq_item])
+    session.get = AsyncMock(return_value=row)
+
+    service = DeliveryService(session, chat_repo, msg_repo, dq_repo)
+    result = await service.schedule(7, [chat.max_chat_id], "api", future)
+
+    assert result.created_count == 0
+    assert result.updated_count == 1
+    dq_repo.create.assert_not_called()
+    assert row.scheduled_at == future
+    session.flush.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_schedule_resets_sent_row_for_reschedule() -> None:
+    session = AsyncMock()
+    future = datetime.now(timezone.utc) + timedelta(days=1)
+    chat = _chat_mock()
+    msg = MagicMock()
+    msg.primary_key = 7
+
+    existing = MagicMock()
+    existing.primary_key = 55
+    existing.status = "sent"
+
+    row = MagicMock()
+    dq_item = MagicMock()
+    dq_item.primary_key = 55
+    dq_item.chat_primary_key = chat.primary_key
+
+    msg_repo = MagicMock()
+    msg_repo.get_by_id = AsyncMock(return_value=msg)
+    chat_repo = MagicMock()
+    chat_repo.find_many_by_conditions = AsyncMock(return_value=[chat])
+    dq_repo = MagicMock()
+    dq_repo.find_by_conditions = AsyncMock(return_value=existing)
+    dq_repo.find_many_by_conditions = AsyncMock(return_value=[dq_item])
+    session.get = AsyncMock(return_value=row)
+
+    service = DeliveryService(session, chat_repo, msg_repo, dq_repo)
+    result = await service.schedule(7, [chat.max_chat_id], "api", future)
+
+    assert result.created_count == 0
+    assert result.updated_count == 1
+    assert row.status == "pending"
+    assert row.scheduled_at == future
+    assert row.delivered_at is None
+    assert row.attempts == 0
+    assert row.last_error is None
+
+
+@pytest.mark.asyncio
+async def test_schedule_rejects_when_queued() -> None:
+    session = AsyncMock()
+    future = datetime.now(UTC) + timedelta(hours=1)
+    chat = _chat_mock()
+    msg = MagicMock()
+    msg.primary_key = 7
+
+    existing = MagicMock()
+    existing.primary_key = 55
+    existing.status = "queued"
+
+    msg_repo = MagicMock()
+    msg_repo.get_by_id = AsyncMock(return_value=msg)
+    chat_repo = MagicMock()
+    chat_repo.find_many_by_conditions = AsyncMock(return_value=[chat])
+    dq_repo = MagicMock()
+    dq_repo.find_by_conditions = AsyncMock(return_value=existing)
+
+    service = DeliveryService(session, chat_repo, msg_repo, dq_repo)
+    with pytest.raises(ValidationException, match="уже в обработке"):
+        await service.schedule(7, [chat.max_chat_id], "api", future)

@@ -133,10 +133,12 @@ class AppProvider(Provider):
         self,
         session: AsyncSession,
         chat_repository: ChatRepository,
+        max_client: MaxApiClient,
     ) -> ChatService:
         return ChatService(
             session=session,
             chat_repository=chat_repository,
+            max_client=max_client,
         )
 
     @provide(scope=Scope.REQUEST)

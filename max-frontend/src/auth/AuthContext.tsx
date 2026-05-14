@@ -1,9 +1,11 @@
+/**
+ * JWT мини-приложения: `AuthProvider` и `useAuth`, хранение в `localStorage`, проброс в axios.
+ */
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 
 import { setAccessToken } from "@/api/client";
 
-interface AuthState {
-  token: string | null;
+interface AuthState {  token: string | null;
   isAuthenticated: boolean;
   login: (token: string) => void;
   logout: () => void;
@@ -13,6 +15,9 @@ const STORAGE_KEY = "max_broadcast_access_token";
 
 const AuthContext = createContext<AuthState | null>(null);
 
+/**
+ * Провайдер JWT: чтение/запись `localStorage`, вызов `setAccessToken` при смене токена.
+ */
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [token, setToken] = useState<string | null>(() => localStorage.getItem(STORAGE_KEY));
 
@@ -38,6 +43,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 
+/** Доступ к состоянию авторизации; только внутри `<AuthProvider>`. */
 export function useAuth(): AuthState {
   const ctx = useContext(AuthContext);
   if (!ctx) {

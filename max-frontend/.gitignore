@@ -9,3 +9,7 @@ dist-ssr
 .idea/
 *.log
 *.tsbuildinfo
+
+# Случайная сборка/транспиляция конфига Vite (источник — только vite.config.ts)
+vite.config.js
+vite.config.d.ts

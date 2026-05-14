@@ -2,6 +2,7 @@ import httpx
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.bot.client import MaxApiClient
+from app.bot.max_chat_payload import extract_chat_id
 from app.api.dto.broadcast import BroadcastResultDTO
 from app.repositories.broadcast_repository import BroadcastRepository
 from app.utils.rate_limiter import SimpleRateLimiter
@@ -31,24 +32,6 @@ class BroadcastService:
         self._session = session
         # BroadcastRepository: запись результата каждой попытки отправки.
         self._repository = repository
-
-    @staticmethod
-    def _extract_chat_id(item: dict) -> int | None:
-        """
-        Достает chat_id из элемента ответа MAX API.
-
-        MAX может вернуть идентификатор как `chat_id`, `id`, число или числовую
-        строку. Отдельно поддерживаем отрицательные id, потому что групповые
-        беседы MAX могут приходить именно в таком формате.
-        """
-
-        # raw_chat_id: Any | None, извлекаем из разных форматов ответа MAX API.
-        raw_chat_id = item.get("chat_id") or item.get("id")
-        if isinstance(raw_chat_id, int):
-            return raw_chat_id
-        if isinstance(raw_chat_id, str) and raw_chat_id.lstrip("-").isdigit():
-            return int(raw_chat_id)
-        return None
 
     async def broadcast_to_chat(self, initiated_by: int, chat_id: int, text: str, source: str) -> BroadcastResultDTO:
         """
@@ -100,7 +83,7 @@ class BroadcastService:
                 continue
 
             # chat_id: int | None, валидный id нужен для отправки и журнала.
-            chat_id = self._extract_chat_id(item)
+            chat_id = extract_chat_id(item)
             if chat_id is None:
                 failed += 1
                 continue

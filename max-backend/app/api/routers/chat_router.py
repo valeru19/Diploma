@@ -1,10 +1,15 @@
 from dishka.integrations.fastapi import DishkaRoute, FromDishka
 from fastapi import APIRouter, HTTPException, Request, Response, status
 
-from app.api.dto.chat import ChatCreateRequestDTO, ChatDTO, ChatUpdateRequestDTO
+from app.api.dto.chat import (
+    ChatCreateRequestDTO,
+    ChatDTO,
+    ChatUpdateRequestDTO,
+    MaxPlatformChatDTO,
+)
 from app.api.rate_limiter import limiter, settings
 from app.api.services.chat_service import ChatService
-from app.core.exceptions import NotFoundException
+from app.core.exceptions import NotFoundException, ValidationException
 
 router = APIRouter(
     prefix="/chats",
@@ -22,7 +27,10 @@ async def create_chat(
 ) -> ChatDTO:
     """Создает локальную сущность Chat с внешним `max_chat_id`."""
     _ = request
-    return await service.create(payload)
+    try:
+        return await service.create(payload)
+    except ValidationException as exc:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=exc.detail) from exc
 
 
 @router.get("", response_model=list[ChatDTO])
@@ -33,7 +41,29 @@ async def list_chats(
 ) -> list[ChatDTO]:
     """Возвращает локальный каталог чатов для выбора целей доставки."""
     _ = request
-    return await service.list()
+    return await service.list_catalog()
+
+
+@router.get("/from-max-platform", response_model=list[MaxPlatformChatDTO])
+@limiter.limit(settings.api_rate_limit_read)
+async def list_chats_from_max_platform(
+    request: Request,
+    service: FromDishka[ChatService],
+) -> list[MaxPlatformChatDTO]:
+    """Список бесед MAX, где состоит бот (как у стартовой рассылки), с отметкой о записи в локальном каталоге."""
+    _ = request
+    return await service.list_platform_bot_chats()
+
+
+@router.post("/sync-from-max-platform", response_model=list[ChatDTO])
+@limiter.limit(settings.api_rate_limit_write)
+async def sync_chats_from_max_platform(
+    request: Request,
+    service: FromDishka[ChatService],
+) -> list[ChatDTO]:
+    """Создаёт в БД недостающие `chats` по ответу MAX и возвращает полный локальный список."""
+    _ = request
+    return await service.sync_platform_chats_into_catalog()
 
 
 @router.get("/{chat_primary_key}", response_model=ChatDTO)

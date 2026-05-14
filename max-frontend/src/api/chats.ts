@@ -7,8 +7,28 @@ export interface ChatDTO {
   is_active: boolean;
 }
 
+/** Беседа из MAX (бот в участниках), плюс флаг записи в локальной таблице chats. */
+export interface MaxPlatformChatDTO {
+  max_chat_id: number;
+  title: string | null;
+  in_catalog: boolean;
+  catalog_primary_key: number | null;
+}
+
 export async function listChats(): Promise<ChatDTO[]> {
   const { data } = await apiClient.get<ChatDTO[]>("/chats");
+  return data;
+}
+
+/** Беседы MAX, где добавлен бот (GET /chats на стороне платформы). */
+export async function listMaxPlatformChats(): Promise<MaxPlatformChatDTO[]> {
+  const { data } = await apiClient.get<MaxPlatformChatDTO[]>("/chats/from-max-platform");
+  return data;
+}
+
+/** Создаёт в БД строки chats по списку MAX и возвращает обновлённый каталог. */
+export async function syncChatsFromMaxPlatform(): Promise<ChatDTO[]> {
+  const { data } = await apiClient.post<ChatDTO[]>("/chats/sync-from-max-platform");
   return data;
 }
 

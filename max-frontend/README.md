@@ -41,15 +41,19 @@ npm run preview
 
 ```
 src/
-  api/          HTTP-клиент (axios): auth, messages, chats, deliveries, broadcast
-  auth/         AuthContext (JWT в localStorage), RequireAuth, maxWebApp (initData)
-  lib/          jwt (чтение sub из токена), errors (разбор detail API)
-  pages/        AuthPage, BroadcastsPage, MessagesPage, ChatsPage, DeliveriesPage
-  routes.tsx    маршруты react-router-dom
-  styles.css    базовые стили, таблицы, карточки ошибок
-  App.tsx       шапка навигации + <Outlet />
-  main.tsx      точка входа
+  api/           HTTP-клиент (axios): auth, messages, chats, deliveries
+  auth/          AuthContext (JWT в localStorage), RequireAuth, maxWebApp (initData)
+  components/    AppBrand, ThemeToggle, EmptyState, Skeleton
+  lib/           jwt, errors, text (превью строк)
+  theme/         ThemeContext, сохранение темы в localStorage
+  pages/         AuthPage, MessagesPage, ChatsPage, DeliveriesPage
+  routes.tsx     маршруты react-router-dom
+  styles.css     тёмная/светлая тема, карточки, таблицы очереди, сетка бесед
+  App.tsx        шапка (скрытие при скролле вниз), навигация, <Outlet />
+  main.tsx       точка входа, провайдеры темы и авторизации
 ```
+
+Ручной запуск стартовой рассылки (`POST /broadcast/startup`) в UI **не выводится**; эндпоинт остаётся на бэкенде для вызовов вне мини-приложения.
 
 ## Поток авторизации
 
@@ -61,7 +65,8 @@ src/
 
 ## UI
 
-- **Рассылки** — ручной запуск стартовой рассылки, ссылка на очередь доставок.
-- **Сообщения** — CRUD текста рассылок (автор берётся из JWT).
-- **Беседы** — CRUD локального каталога (`max_chat_id`, название, активность).
-- **Доставки** — постановка в очередь (сейчас / по расписанию), список с пагинацией, отмена; в форме указываются внешние `max_chat_id`.
+- **Сообщения** — создание и редактирование текста рассылок (автор из JWT); список с таблицей.
+- **Беседы** — каталог из MAX: карточки с названием, активность, синхронизация с платформой.
+- **Очередь доставки сообщений** (`/deliveries`) — выбор сообщения и бесед MAX, «Отправить сейчас» / планировщик даты-времени, таблица очереди с пагинацией и отменой.
+- **Тема** — переключатель светлая / тёмная (сохраняется в `localStorage`).
+- Шрифт **Inter** (Google Fonts), подключение в `index.html`.

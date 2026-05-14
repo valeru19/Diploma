@@ -20,7 +20,7 @@ export function AuthPage() {
   const { login, isAuthenticated } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
-  const from = (location.state as { from?: { pathname: string } } | null)?.from?.pathname ?? "/broadcasts";
+  const from = (location.state as { from?: { pathname: string } } | null)?.from?.pathname ?? "/messages";
 
   useEffect(() => {
     if (isAuthenticated) {
@@ -110,12 +110,12 @@ export function AuthPage() {
       <h2>Авторизация в MAX Broadcast</h2>
       {phase === "init" && (
         <form onSubmit={submitInit}>
-          <label htmlFor="auth-init-data">initData из MAX mini app</label>
+          <label htmlFor="auth-init-data">initData</label>
           <textarea
             id="auth-init-data"
             value={initData}
             onChange={(event) => setInitData(event.target.value)}
-            placeholder="window.WebApp.initData (заполняется автоматически внутри MAX)"
+            placeholder="initData"
           />
           <div className="row row--actions">
             <button type="submit" disabled={busy}>
@@ -130,20 +130,14 @@ export function AuthPage() {
               }}
               disabled={busy}
             >
-              Перечитать из window.WebApp
+              Перечитать из WebApp
             </button>
-          </div>
-          <div className="muted sdk-hint">
-            {sdkInfo.available
-              ? `MAX SDK подключён · platform=${sdkInfo.platform ?? "?"} · version=${sdkInfo.version ?? "?"} · вход по initData выполняется автоматически`
-              : "MAX SDK не обнаружен (window.WebApp отсутствует). Страница открыта не из клиента MAX либо max-web-app.js не загрузился — нажмите «Продолжить» после вставки initData."}
           </div>
           {error && <div className="error">{error}</div>}
         </form>
       )}
       {phase === "password" && (
         <form onSubmit={submitPassword}>
-          <p className="muted">Первый вход с этого аккаунта MAX: введите секретный ключ доступа. После успешной проверки ключ больше не потребуется.</p>
           <label htmlFor="auth-password">Секретный ключ</label>
           <input
             id="auth-password"

@@ -34,8 +34,10 @@ class DeliveryCreateResultDTO(BaseModel):
     queue_item_primary_keys: list[int]
     # scheduled_at: нормализованное UTC-время, по которому worker будет отбирать задачи.
     scheduled_at: datetime
-    # created_count: количество реально созданных элементов очереди.
+    # created_count: количество новых строк DeliveryQueue.
     created_count: int
+    # updated_count: сколько существующих строк обновлено (новое время или повтор после отправки).
+    updated_count: int = 0
 
 
 class DeliveryQueueItemDTO(BaseModel):

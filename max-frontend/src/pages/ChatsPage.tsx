@@ -1,23 +1,27 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState } from "react";
 
-import { ChatDTO, createChat, deleteChat, listChats, updateChat } from "@/api/chats";
+import { ChatDTO, deleteChat, listChats, syncChatsFromMaxPlatform, updateChat } from "@/api/chats";
+import { EmptyState } from "@/components/EmptyState";
+import { ChatsGridSkeleton } from "@/components/Skeleton";
 import { extractApiError } from "@/lib/errors";
 
 export function ChatsPage() {
   const [chats, setChats] = useState<ChatDTO[]>([]);
-  const [maxChatId, setMaxChatId] = useState<string>("");
-  const [title, setTitle] = useState<string>("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<boolean>(false);
+  const [loadingList, setLoadingList] = useState<boolean>(true);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editTitle, setEditTitle] = useState<string>("");
   const [editActive, setEditActive] = useState<boolean>(true);
 
   const reload = useCallback(async () => {
+    setLoadingList(true);
     try {
       setChats(await listChats());
     } catch (err: unknown) {
       setError(extractApiError(err) ?? "Не удалось получить список бесед");
+    } finally {
+      setLoadingList(false);
     }
   }, []);
 
@@ -25,22 +29,14 @@ export function ChatsPage() {
     void reload();
   }, [reload]);
 
-  const submit = async (event: FormEvent) => {
-    event.preventDefault();
+  const refreshCatalogFromMax = async () => {
     setError(null);
-    const id = Number.parseInt(maxChatId, 10);
-    if (Number.isNaN(id)) {
-      setError("max_chat_id должен быть числом (внешний ID чата в MAX)");
-      return;
-    }
     setBusy(true);
     try {
-      await createChat({ max_chat_id: id, title: title.trim() || undefined });
-      setMaxChatId("");
-      setTitle("");
-      await reload();
+      const next = await syncChatsFromMaxPlatform();
+      setChats(next);
     } catch (err: unknown) {
-      setError(extractApiError(err) ?? "Не удалось создать беседу");
+      setError(extractApiError(err) ?? "Не удалось обновить список бесед из MAX");
     } finally {
       setBusy(false);
     }
@@ -102,102 +98,84 @@ export function ChatsPage() {
           </div>
         </div>
       )}
-      <div className="card">
-        <h2>Добавить беседу (группу)</h2>
-        <p className="muted">max_chat_id — внешний идентификатор чата в MAX; он же используется в очереди доставки.</p>
-        <form onSubmit={submit}>
-          <label htmlFor="chat-max-id">max_chat_id</label>
-          <input
-            id="chat-max-id"
-            placeholder="например, -1234567890123"
-            value={maxChatId}
-            onChange={(event) => setMaxChatId(event.target.value)}
-            inputMode="numeric"
-          />
-          <label htmlFor="chat-title">Название (необязательно)</label>
-          <input
-            id="chat-title"
-            placeholder="название для админки"
-            value={title}
-            onChange={(event) => setTitle(event.target.value)}
-          />
-          <div className="row row--actions">
-            <button type="submit" disabled={busy || !maxChatId}>
-              {busy ? "Сохраняем..." : "Добавить"}
-            </button>
-          </div>
-        </form>
+
+      <div className="chats-page__toolbar row row--actions-sm">
+        <button type="button" className="btn-sync" disabled={busy || loadingList} onClick={() => void refreshCatalogFromMax()}>
+          {busy ? <span className="btn-sync__skeleton" aria-busy="true" /> : "Обновить список бесед"}
+        </button>
       </div>
 
-      <div className="card">
-        <h2>Список бесед</h2>
-        {chats.length === 0 ? (
-          <p className="muted">Беседы пока не зарегистрированы.</p>
+      <div className="card card--surface">
+        <h2 className="page-section-title">Список бесед в каталоге</h2>
+        {loadingList ? (
+          <ChatsGridSkeleton />
+        ) : chats.length === 0 ? (
+          <EmptyState
+            title="Здесь пока ничего нет"
+            hint="Добавьте первую беседу через MAX или обновите список из платформы."
+          />
         ) : (
-          <table className="data-table">
-            <thead>
-              <tr>
-                <th>ID</th>
-                <th>max_chat_id</th>
-                <th>Название</th>
-                <th>Статус</th>
-                <th />
-              </tr>
-            </thead>
-            <tbody>
-              {chats.map((chat) => (
-                <tr key={chat.primary_key}>
-                  <td className="muted">#{chat.primary_key}</td>
-                  <td>{chat.max_chat_id}</td>
-                  <td>
+          <div className="chat-card-grid">
+            {chats.map((chat) => (
+              <article key={chat.primary_key} className="chat-card">
+                <div className="chat-card__body">
+                  {editingId === chat.primary_key ? (
+                    <input
+                      id={`chat-edit-title-${chat.primary_key}`}
+                      className="chat-card__title-input"
+                      aria-label={`Подпись беседы max_chat_id ${chat.max_chat_id}`}
+                      placeholder="Подпись в панели"
+                      value={editTitle}
+                      onChange={(event) => setEditTitle(event.target.value)}
+                      maxLength={255}
+                    />
+                  ) : (
+                    <h3 className="chat-card__title">{chat.title?.trim() ? chat.title : "Без подписи"}</h3>
+                  )}
+                  <div className="chat-card__meta">
+                    <span className="chat-card__ids" title={`#${chat.primary_key} · ${chat.max_chat_id}`}>
+                      #{chat.primary_key}
+                      <span className="chat-card__ids-sep" aria-hidden>
+                        ·
+                      </span>
+                      <span className="chat-card__max-id">{chat.max_chat_id}</span>
+                    </span>
                     {editingId === chat.primary_key ? (
-                      <input
-                        id={`chat-edit-title-${chat.primary_key}`}
-                        aria-label={`Название беседы max_chat_id ${chat.max_chat_id}`}
-                        placeholder="Название для админки"
-                        value={editTitle}
-                        onChange={(event) => setEditTitle(event.target.value)}
-                        maxLength={255}
-                      />
-                    ) : (
-                      chat.title ?? "—"
-                    )}
-                  </td>
-                  <td>
-                    {editingId === chat.primary_key ? (
-                      <label className="inline-check">
+                      <label className="inline-check chat-card__active-check">
                         <input type="checkbox" checked={editActive} onChange={(event) => setEditActive(event.target.checked)} />
-                        активна
+                        Активна
                       </label>
                     ) : (
-                      <span className="badge">{chat.is_active ? "активна" : "выключена"}</span>
+                      <span className={`pill ${chat.is_active ? "pill--on" : "pill--off"}`}>
+                        {chat.is_active ? "Активна" : "Выключена"}
+                      </span>
                     )}
-                  </td>
-                  <td className="data-table__actions">
-                    {editingId === chat.primary_key ? (
-                      <div className="row">
-                        <button type="button" disabled={busy} onClick={() => void saveEdit(chat.primary_key)}>
-                          Сохранить
-                        </button>
-                        <button type="button" className="secondary" disabled={busy} onClick={cancelEdit}>
-                          Отмена
-                        </button>
-                      </div>
-                    ) : (
-                      <div className="row">
-                        <button type="button" className="secondary" disabled={busy} onClick={() => startEdit(chat)}>
-                          Изменить
-                        </button>
-                        <button type="button" className="secondary" disabled={busy} onClick={() => void remove(chat)}>
-                          Удалить
-                        </button>
-                      </div>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+                  </div>
+                </div>
+                <footer className="chat-card__footer">
+                  {editingId === chat.primary_key ? (
+                    <div className="row chat-card__actions">
+                      <button type="button" disabled={busy} onClick={() => void saveEdit(chat.primary_key)}>
+                        Сохранить
+                      </button>
+                      <button type="button" className="secondary" disabled={busy} onClick={cancelEdit}>
+                        Отмена
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="row chat-card__actions">
+                      <button type="button" className="secondary" disabled={busy} onClick={() => startEdit(chat)}>
+                        Изменить
+                      </button>
+                      <button type="button" className="secondary" disabled={busy} onClick={() => void remove(chat)}>
+                        Удалить
+                      </button>
+                    </div>
+                  )}
+                </footer>
+              </article>
+            ))}
+          </div>
         )}
       </div>
     </>

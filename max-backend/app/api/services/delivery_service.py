@@ -1,6 +1,5 @@
 from datetime import datetime, timezone
 
-from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.dto.delivery import (
@@ -100,7 +99,11 @@ class DeliveryService:
         scheduled_at: datetime,
     ) -> DeliveryCreateResultDTO:
         """
-        Формирует записи очереди доставки: проверяет Message, резолвит чаты, создаёт строки очереди.
+        Формирует записи очереди доставки: проверяет Message, резолвит чаты, создаёт или обновляет строки.
+
+        Для пары (message, chat) в БД не больше одной строки (уникальный ключ). Если запись уже есть:
+        при статусе «pending» обновляется только `scheduled_at`; при «sent» / «failed» / «cancelled»
+        строка сбрасывается в «pending» с новым временем; при «queued» / «processing» — ошибка валидации.
 
         :param message_primary_key: Внутренний ключ Message.
         :param chat_ids: Внешние идентификаторы чатов MAX.
@@ -122,30 +125,55 @@ class DeliveryService:
 
         chats = await self._ensure_chats_exist(chat_ids)
         chat_primary_keys = [chat.primary_key for chat in chats]
-        existing_items = await self._delivery_queue_repository.find_many_by_conditions(
-            self._session,
-            {
-                "message_primary_key": message_primary_key,
-                "chat_primary_key": chat_primary_keys,
-            },
-        )
-        existing_chat_pks = {item.chat_primary_key for item in existing_items}
-        create_payload = [
-            {
-                "message_primary_key": message_primary_key,
-                "chat_primary_key": chat.primary_key,
-                "scheduled_at": normalized_scheduled_at,
-                "status": "pending",
-            }
-            for chat in chats
-            if chat.primary_key not in existing_chat_pks
-        ]
 
-        if create_payload:
-            try:
-                await self._delivery_queue_repository.create_many(self._session, create_payload)
-            except IntegrityError:
-                await self._session.rollback()
+        created_count = 0
+        updated_count = 0
+
+        for chat in chats:
+            existing = await self._delivery_queue_repository.find_by_conditions(
+                self._session,
+                {
+                    "message_primary_key": message_primary_key,
+                    "chat_primary_key": chat.primary_key,
+                },
+                raise_if_not_found=False,
+            )
+            if existing is None:
+                await self._delivery_queue_repository.create(
+                    self._session,
+                    message_primary_key=message_primary_key,
+                    chat_primary_key=chat.primary_key,
+                    scheduled_at=normalized_scheduled_at,
+                    status="pending",
+                )
+                created_count += 1
+                continue
+
+            if existing.status in ("queued", "processing"):
+                raise ValidationException(
+                    f"Сообщение #{message_primary_key} в чат max_chat_id={chat.max_chat_id} "
+                    f"уже в обработке (задача #{existing.primary_key}, статус «{existing.status}»). "
+                    "Дождитесь отправки или отмените задачу."
+                )
+
+            if existing.status not in ("pending", "sent", "failed", "cancelled"):
+                raise ValidationException(f"Неизвестный статус очереди: {existing.status}")
+
+            row = await self._session.get(DeliveryQueue, existing.primary_key)
+            if row is None:
+                raise NotFoundException()
+
+            if existing.status == "pending":
+                row.scheduled_at = normalized_scheduled_at
+            else:
+                row.status = "pending"
+                row.scheduled_at = normalized_scheduled_at
+                row.delivered_at = None
+                row.attempts = 0
+                row.last_error = None
+
+            await self._session.flush()
+            updated_count += 1
 
         queue_items = await self._delivery_queue_repository.find_many_by_conditions(
             self._session,
@@ -161,7 +189,8 @@ class DeliveryService:
             message_primary_key=message.primary_key,
             queue_item_primary_keys=[item.primary_key for item in ordered_queue_items],
             scheduled_at=normalized_scheduled_at,
-            created_count=len(create_payload),
+            created_count=created_count,
+            updated_count=updated_count,
         )
 
     async def cancel_delivery_queue_item(self, queue_item_primary_key: int) -> DeliveryQueueItemDTO:
