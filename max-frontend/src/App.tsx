@@ -3,22 +3,27 @@
  * и показ при скролле вверх; контент в `Outlet`. Высота шапки синхронизируется в `--app-header-offset`.
  */
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { NavLink, Outlet, useLocation } from "react-router-dom";
+import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 
+import { useAuth } from "@/auth/AuthContext";
 import { AppBrand } from "@/components/AppBrand";
 import { ThemeToggle } from "@/components/ThemeToggle";
 
+/** Пороги скролла: скрыть шапку при прокрутке вниз, показать при вверх или у верха страницы. */
 const SCROLL_DOWN_HIDE_DELTA = 10;
 const SCROLL_UP_SHOW_DELTA = 8;
 const SCROLL_TOP_ALWAYS_SHOW = 32;
 
 export default function App() {
+  const { isAuthenticated, logout } = useAuth();
+  const navigate = useNavigate();
   const location = useLocation();
   const headerRef = useRef<HTMLElement>(null);
   const lastScrollY = useRef(0);
   const frameLock = useRef(false);
   const [headerScrollHidden, setHeaderScrollHidden] = useState(false);
 
+  /** CSS-переменная для отступа main под фиксированную шапку (меняется при resize / смене маршрута). */
   const syncHeaderOffset = () => {
     const el = headerRef.current;
     if (!el) return;
@@ -80,25 +85,46 @@ export default function App() {
         className={`app-header${headerScrollHidden ? " app-header--scroll-hidden" : ""}`}
       >
         <AppBrand />
-        <nav>
-          <NavLink to="/messages" className={({ isActive }) => (isActive ? "active" : "")}>
-            Сообщения
-          </NavLink>
-          <NavLink to="/chats" className={({ isActive }) => (isActive ? "active" : "")}>
-            Беседы
-          </NavLink>
-          <NavLink to="/deliveries" className={({ isActive }) => (isActive ? "active" : "")}>
-            Очередь доставки сообщений
-          </NavLink>
-        </nav>
-        <div className="spacer" />
-        <ThemeToggle />
+        <div className="app-header__bar">
+          <nav className="app-header__nav" aria-label="Разделы">
+            <NavLink to="/messages" className={({ isActive }) => (isActive ? "active" : "")}>
+              Сообщения
+            </NavLink>
+            <NavLink to="/chats" className={({ isActive }) => (isActive ? "active" : "")}>
+              Беседы
+            </NavLink>
+            <NavLink to="/deliveries" end className={({ isActive }) => (isActive ? "active" : "")}>
+              Очередь доставки
+            </NavLink>
+            <NavLink to="/deliveries/history" className={({ isActive }) => (isActive ? "active" : "")}>
+              История отправки
+            </NavLink>
+          </nav>
+          <div className="app-header__actions">
+            {isAuthenticated && (
+              <button
+                type="button"
+                className="secondary btn-hover-danger app-header__logout"
+                onClick={() => {
+                  void logout().then(() => navigate("/auth", { replace: true }));
+                }}
+              >
+                Выйти
+              </button>
+            )}
+            <ThemeToggle />
+          </div>
+        </div>
       </header>
       <main className="app-main">
         <div key={location.pathname} className="page-outlet-frame">
           <Outlet />
         </div>
       </main>
+      <footer className="app-footer" aria-label="О разработчике">
+        <span className="app-footer__brand">При поддержке NextCore</span>
+        <span className="app-footer__legal muted">ООО «Нексткор»</span>
+      </footer>
     </div>
   );
 }

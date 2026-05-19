@@ -1,11 +1,15 @@
-from dishka.integrations.fastapi import DishkaRoute, FromDishka
-from fastapi import APIRouter, HTTPException, Request, Response, status
+from typing import Annotated
 
+from dishka.integrations.fastapi import DishkaRoute, FromDishka
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+
+from app.api.dependencies.auth import require_access_token
 from app.api.dto.message import MessageCreateRequestDTO, MessageDTO, MessageUpdateRequestDTO
 from app.api.rate_limiter import limiter, settings
 from app.api.services.message_service import (
     InvalidAuthorException,
-    MessageInUseException,
+    InvalidMediaAssetException,
+    MessageDeleteForbiddenException,
     MessageService,
 )
 from app.core.exceptions import NotFoundException
@@ -33,6 +37,13 @@ async def create_message(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail="author_primary_key does not exist",
         ) from exc
+    except InvalidMediaAssetException as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="media_asset_id does not exist",
+        ) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
 
 
 @router.get("", response_model=list[MessageDTO])
@@ -75,6 +86,13 @@ async def update_message(
         return await service.update(message_primary_key, payload)
     except NotFoundException as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Message not found") from exc
+    except InvalidMediaAssetException as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="media_asset_id does not exist",
+        ) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
 
 
 @router.delete("/{message_primary_key}", status_code=status.HTTP_204_NO_CONTENT)
@@ -83,16 +101,21 @@ async def delete_message(
     request: Request,
     message_primary_key: int,
     service: FromDishka[MessageService],
+    token_payload: Annotated[dict, Depends(require_access_token)],
 ) -> Response:
-    """Удаляет Message из каталога контента."""
+    """Удаляет Message из каталога контента (автор или администратор)."""
     _ = request
     try:
-        await service.delete(message_primary_key)
+        await service.delete(
+            message_primary_key,
+            actor_user_primary_key=int(token_payload["sub"]),
+            actor_max_user_id=int(token_payload["max_user_id"]),
+        )
         return Response(status_code=status.HTTP_204_NO_CONTENT)
     except NotFoundException as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Message not found") from exc
-    except MessageInUseException as exc:
+    except MessageDeleteForbiddenException as exc:
         raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="Message is used in delivery queue and cannot be deleted",
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Удалять сообщение может только его автор или администратор",
         ) from exc

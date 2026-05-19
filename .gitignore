@@ -1,0 +1,23 @@
+# Локальные Python-окружения
+.venv/
+venv/
+env/
+
+# Кэш и артефакты
+__pycache__/
+*.py[cod]
+*.pyo
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Секреты
+.env
+.env.local
+
+# Устаревший дубликат проекта (не коммитить)
+max-bot/
+
+# Загруженные медиа (метаданные — в БД)
+storage/uploads/*
+!storage/uploads/.gitkeep

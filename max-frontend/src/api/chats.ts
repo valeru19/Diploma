@@ -1,3 +1,9 @@
+/**
+ * Локальный каталог бесед (таблица chats) и список бесед из MAX API.
+ *
+ * DeliveriesPage использует listMaxPlatformChats для чекбоксов;
+ * syncChatsFromMaxPlatform — кнопка «Обновить из MAX» на ChatsPage.
+ */
 import { apiClient } from "@/api/client";
 
 export interface ChatDTO {
@@ -13,6 +19,8 @@ export interface MaxPlatformChatDTO {
   title: string | null;
   in_catalog: boolean;
   catalog_primary_key: number | null;
+  /** false — беседа выключена в каталоге и скрыта на странице очереди. */
+  catalog_is_active: boolean | null;
 }
 
 export async function listChats(): Promise<ChatDTO[]> {

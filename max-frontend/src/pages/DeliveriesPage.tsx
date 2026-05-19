@@ -16,8 +16,17 @@ import {
 } from "@/api/deliveries";
 import { listMaxPlatformChats, type MaxPlatformChatDTO } from "@/api/chats";
 import { listMessages, type MessageDTO } from "@/api/messages";
+import { formatMessageLabel } from "@/lib/messageDisplay";
+import { deliveryStatusBadgeClass, deliveryStatusLabel } from "@/lib/deliveryStatus";
 import { extractApiError } from "@/lib/errors";
-import { messagePreview } from "@/lib/text";
+import {
+  MAX_CHAT_IDS_PER_REQUEST,
+  normalizeChatIds,
+  parsePositiveInt,
+  SCHEDULE_MIN_FUTURE_MS,
+  validateDeliverySelection,
+  validateScheduleDate,
+} from "@/lib/validation";
 import { EmptyState } from "@/components/EmptyState";
 import { FieldsetChatsSkeleton, TableRowsSkeleton } from "@/components/Skeleton";
 
@@ -54,6 +63,26 @@ function platformChatCaption(row: MaxPlatformChatDTO): string {
   return t && t.length > 0 ? t : "Беседа без названия";
 }
 
+function chatDisplayTitle(item: DeliveryQueueItemDTO): string {
+  const t = item.chat_title?.trim();
+  return t && t.length > 0 ? t : "Беседа без названия";
+}
+
+/** Обратный отсчёт до scheduled_at для строки очереди. */
+function untilSendLabel(item: DeliveryQueueItemDTO, nowMs: number): { text: string; tone: "active" | "due" | "past" } {
+  if (item.status === "processing") {
+    return { text: "Отправляется…", tone: "active" };
+  }
+  const diff = new Date(item.scheduled_at).getTime() - nowMs;
+  if (diff <= 0) {
+    if (item.status === "queued" || item.status === "retrying") {
+      return { text: "Скоро", tone: "due" };
+    }
+    return { text: "Сейчас", tone: "due" };
+  }
+  return { text: formatCountdownRu(diff), tone: "active" };
+}
+
 function IconCalendar() {
   return (
     <svg className="schedule-picker__glyph" viewBox="0 0 24 24" width="20" height="20" aria-hidden>
@@ -79,6 +108,7 @@ function IconClock() {
 }
 
 export function DeliveriesPage() {
+  // items/total/skip — пагинация GET /deliveries?scope=queue; poll каждые 3 с
   const [items, setItems] = useState<DeliveryQueueItemDTO[]>([]);
   const [total, setTotal] = useState<number>(0);
   const [skip, setSkip] = useState<number>(0);
@@ -96,17 +126,17 @@ export function DeliveriesPage() {
 
   const scheduleTarget = useMemo(() => parseScheduleLocal(scheduleDate, scheduleTime), [scheduleDate, scheduleTime]);
 
+  // tick раз в секунду — обновление обратного отсчёта до scheduled_at в UI
   useEffect(() => {
-    if (!scheduleDate || !scheduleTime) return;
     const id = window.setInterval(() => setTick((n) => n + 1), 1000);
     return () => window.clearInterval(id);
-  }, [scheduleDate, scheduleTime]);
+  }, []);
 
   const countdownLabel = useMemo(() => {
     if (!scheduleTarget) return null;
     const now = Date.now();
     const diff = scheduleTarget.getTime() - now;
-    if (diff <= 0) return "Время уже прошло";
+    if (diff <= SCHEDULE_MIN_FUTURE_MS) return "Время уже прошло";
     return `До отправки: ${formatCountdownRu(diff)}`;
   }, [scheduleTarget, tick]);
 
@@ -115,10 +145,16 @@ export function DeliveriesPage() {
     return scheduleTarget.toLocaleString("ru-RU", { dateStyle: "long", timeStyle: "short" });
   }, [scheduleTarget]);
 
+  /** Беседы, доступные для постановки в очередь (выключенные в каталоге скрыты). */
+  const selectablePlatformChats = useMemo(
+    () => platformChats.filter((row) => row.catalog_is_active !== false),
+    [platformChats],
+  );
+
   const reload = useCallback(async () => {
     setLoadingQueue(true);
     try {
-      const page = await listDeliveriesPage(skip, PAGE_SIZE);
+      const page = await listDeliveriesPage(skip, PAGE_SIZE, "queue");
       setItems(page.items);
       setTotal(page.total);
     } catch (err: unknown) {
@@ -146,6 +182,12 @@ export function DeliveriesPage() {
   }, [reload]);
 
   useEffect(() => {
+    const poll = () => void reload();
+    const id = window.setInterval(poll, 3000);
+    return () => window.clearInterval(id);
+  }, [reload]);
+
+  useEffect(() => {
     void loadMessagesAndPlatform();
   }, [loadMessagesAndPlatform]);
 
@@ -159,16 +201,16 @@ export function DeliveriesPage() {
   };
 
   const selectAllChats = () => {
-    setSelectedChatIds(new Set(platformChats.map((c) => c.max_chat_id)));
+    setSelectedChatIds(new Set(selectablePlatformChats.map((c) => c.max_chat_id)));
   };
 
   const clearChats = () => {
     setSelectedChatIds(new Set());
   };
 
-  const buildPayload = () => {
-    const messagePrimaryKey = Number.parseInt(messageId, 10);
-    const chat_ids = Array.from(selectedChatIds);
+  const buildPayload = (): { messagePrimaryKey: number | null; chat_ids: number[] } => {
+    const messagePrimaryKey = parsePositiveInt(messageId);
+    const chat_ids = normalizeChatIds(selectedChatIds);
     return { messagePrimaryKey, chat_ids };
   };
 
@@ -176,13 +218,14 @@ export function DeliveriesPage() {
     event.preventDefault();
     setError(null);
     const { messagePrimaryKey, chat_ids } = buildPayload();
-    if (Number.isNaN(messagePrimaryKey) || chat_ids.length === 0) {
-      setError("Выберите сообщение и хотя бы одну беседу (чекбоксы ниже).");
+    const selectionError = validateDeliverySelection(messagePrimaryKey, chat_ids);
+    if (selectionError) {
+      setError(selectionError);
       return;
     }
     setBusy(true);
     try {
-      await sendNow({ message_primary_key: messagePrimaryKey, chat_ids });
+      await sendNow({ message_primary_key: messagePrimaryKey as number, chat_ids });
       await reload();
     } catch (err: unknown) {
       setError(extractApiError(err) ?? "Не удалось поставить в очередь");
@@ -195,20 +238,22 @@ export function DeliveriesPage() {
     event.preventDefault();
     setError(null);
     const { messagePrimaryKey, chat_ids } = buildPayload();
+    const selectionError = validateDeliverySelection(messagePrimaryKey, chat_ids);
+    if (selectionError) {
+      setError(selectionError);
+      return;
+    }
     const target = parseScheduleLocal(scheduleDate, scheduleTime);
-    if (Number.isNaN(messagePrimaryKey) || chat_ids.length === 0 || !target) {
-      setError("Выберите сообщение, беседы, дату и время отправки.");
+    const scheduleCheck = validateScheduleDate(target);
+    if (!scheduleCheck.ok) {
+      setError(scheduleCheck.message);
       return;
     }
-    if (target.getTime() <= Date.now()) {
-      setError("Укажите время в будущем.");
-      return;
-    }
-    const iso = target.toISOString();
+    const iso = scheduleCheck.iso;
     setBusy(true);
     try {
       await scheduleDelivery({
-        message_primary_key: messagePrimaryKey,
+        message_primary_key: messagePrimaryKey as number,
         chat_ids,
         scheduled_at: iso,
       });
@@ -241,7 +286,7 @@ export function DeliveriesPage() {
         <div className="card card--flash-error deliveries-error-banner">
           <div className="error">{error}</div>
           <div className="row row--actions-sm">
-            <button type="button" className="secondary" onClick={() => setError(null)}>
+            <button type="button" className="secondary btn-hover-danger" onClick={() => setError(null)}>
               Закрыть
             </button>
           </div>
@@ -268,17 +313,22 @@ export function DeliveriesPage() {
                 <option value="">Выберите сообщение</option>
                 {messages.map((m) => (
                   <option key={m.primary_key} value={String(m.primary_key)}>
-                    #{m.primary_key}: {messagePreview(m.text, 72)}
+                    #{m.primary_key}: {formatMessageLabel(m, 72)}
                   </option>
                 ))}
               </select>
 
               <fieldset className="fieldset-plain">
-                <legend className="fieldset-legend">Беседы</legend>
+                <legend className="fieldset-legend">
+                  Беседы (до {MAX_CHAT_IDS_PER_REQUEST} за запрос)
+                </legend>
                 {loadingRefs ? (
                   <FieldsetChatsSkeleton />
-                ) : platformChats.length === 0 ? (
-                  <EmptyState title="Беседы MAX не найдены" hint="Синхронизируйте каталог на странице «Беседы», затем обновите списки." />
+                ) : selectablePlatformChats.length === 0 ? (
+                  <EmptyState
+                    title="Нет доступных бесед"
+                    hint="Включите беседы в каталоге на странице «Беседы» или синхронизируйте список из MAX."
+                  />
                 ) : (
                   <>
                     <div className="row row--actions-sm">
@@ -290,7 +340,7 @@ export function DeliveriesPage() {
                       </button>
                     </div>
                     <div className="chat-check-grid">
-                      {platformChats.map((row) => (
+                      {selectablePlatformChats.map((row) => (
                         <label key={row.max_chat_id} className="chat-check">
                           <input
                             type="checkbox"
@@ -307,7 +357,7 @@ export function DeliveriesPage() {
               </fieldset>
 
               <div className="row row--actions">
-                <button type="submit" disabled={busy}>
+                <button type="submit" className="secondary btn-hover-success" disabled={busy}>
                   Отправить сейчас
                 </button>
               </div>
@@ -354,14 +404,14 @@ export function DeliveriesPage() {
                 <div className="schedule-picker__preview">{previewLabel}</div>
                 {scheduleTarget && countdownLabel && (
                   <div
-                    className={`schedule-picker__countdown${scheduleTarget.getTime() <= Date.now() ? " schedule-picker__countdown--past" : ""}`}
+                    className={`schedule-picker__countdown${scheduleTarget.getTime() <= Date.now() + SCHEDULE_MIN_FUTURE_MS ? " schedule-picker__countdown--past" : ""}`}
                   >
                     {countdownLabel}
                   </div>
                 )}
               </div>
               <div className="row row--actions">
-                <button type="submit" disabled={busy}>
+                <button type="submit" className="secondary btn-hover-success" disabled={busy}>
                   Запланировать
                 </button>
               </div>
@@ -377,10 +427,10 @@ export function DeliveriesPage() {
                 Всего: {total} · стр. {currentPage}/{totalPages}
               </span>
             </div>
-            <div className="row row--actions-sm">
+            <div className="deliveries-queue-toolbar" role="toolbar" aria-label="Навигация по очереди">
               <button
                 type="button"
-                className="secondary"
+                className="secondary btn--sm"
                 disabled={busy || skip <= 0}
                 onClick={() => setSkip((s) => Math.max(0, s - PAGE_SIZE))}
               >
@@ -388,13 +438,13 @@ export function DeliveriesPage() {
               </button>
               <button
                 type="button"
-                className="secondary"
+                className="secondary btn--sm"
                 disabled={busy || skip + PAGE_SIZE >= total}
                 onClick={() => setSkip((s) => s + PAGE_SIZE)}
               >
                 Вперёд
               </button>
-              <button type="button" className="secondary" disabled={busy} onClick={() => void reload()}>
+              <button type="button" className="secondary btn--sm" disabled={busy} onClick={() => void reload()}>
                 Обновить
               </button>
             </div>
@@ -414,32 +464,44 @@ export function DeliveriesPage() {
                       <th>Статус</th>
                       <th>Сообщение</th>
                       <th>Чат</th>
-                      <th>План</th>
+                      <th>Время до отправки</th>
                       <th />
                     </tr>
                   </thead>
                   <tbody>
                     {items.map((item) => {
                       const fullMsg = `#${item.message_primary_key}: ${item.text}`;
+                      const untilSend = untilSendLabel(item, Date.now());
+                      const countdownClass =
+                        untilSend.tone === "active"
+                          ? "deliveries-queue__countdown"
+                          : `deliveries-queue__countdown deliveries-queue__countdown--${untilSend.tone}`;
                       return (
                         <tr key={item.primary_key}>
                           <td className="muted data-table__id">{item.primary_key}</td>
                           <td>
-                            <span className="badge">{item.status}</span>
-                            <span className="muted data-table__attempts"> ×{item.attempts}</span>
+                            <span className={`badge ${deliveryStatusBadgeClass(item.status)}`}>
+                              {deliveryStatusLabel(item.status)}
+                            </span>
                           </td>
                           <td className="deliveries-queue__message" title={fullMsg}>
                             <span className="deliveries-queue__message-inner">{fullMsg}</span>
                           </td>
-                          <td className="deliveries-queue__chat" title={String(item.max_chat_id)}>
-                            <span className="deliveries-queue__chat-inner">{item.max_chat_id}</span>
+                          <td className="deliveries-queue__chat" title={chatDisplayTitle(item)}>
+                            <span className="deliveries-queue__chat-inner">{chatDisplayTitle(item)}</span>
                           </td>
-                          <td className="muted deliveries-queue__plan data-table__nowrap">
-                            {new Date(item.scheduled_at).toLocaleString()}
+                          <td className="data-table__nowrap" title={new Date(item.scheduled_at).toLocaleString("ru-RU")}>
+                            <span className={countdownClass} aria-live="polite">
+                              {untilSend.text}
+                            </span>
                           </td>
                           <td className="data-table__actions">
                             {canCancel(item.status) && (
-                              <button type="button" className="secondary" onClick={() => void onCancel(item.primary_key)}>
+                              <button
+                                type="button"
+                                className="secondary btn--sm btn-hover-danger"
+                                onClick={() => void onCancel(item.primary_key)}
+                              >
                                 Отменить
                               </button>
                             )}

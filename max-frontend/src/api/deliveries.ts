@@ -1,3 +1,9 @@
+/**
+ * Очередь доставки: постановка, отмена, список.
+ *
+ * chat_ids в теле — внешние max_chat_id из MAX (не primary_key таблицы chats).
+ * scope=queue | history — активная очередь vs завершённые отправки.
+ */
 import { apiClient } from "@/api/client";
 
 export interface DeliveryQueueItemDTO {
@@ -5,6 +11,7 @@ export interface DeliveryQueueItemDTO {
   message_primary_key: number;
   chat_primary_key: number;
   max_chat_id: number;
+  chat_title: string | null;
   text: string;
   scheduled_at: string;
   delivered_at: string | null;
@@ -18,9 +25,15 @@ export interface DeliveryQueuePageDTO {
   total: number;
 }
 
-export async function listDeliveriesPage(skip: number, limit: number): Promise<DeliveryQueuePageDTO> {
+export type DeliveryListScope = "queue" | "history";
+
+export async function listDeliveriesPage(
+  skip: number,
+  limit: number,
+  scope: DeliveryListScope = "queue",
+): Promise<DeliveryQueuePageDTO> {
   const { data } = await apiClient.get<DeliveryQueuePageDTO>("/deliveries", {
-    params: { skip, limit },
+    params: { skip, limit, scope },
   });
   return data;
 }

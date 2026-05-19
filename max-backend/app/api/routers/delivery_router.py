@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import Annotated
+from typing import Annotated, Literal
 
 from dishka.integrations.fastapi import DishkaRoute, FromDishka
 from fastapi import APIRouter, Body, HTTPException, Path, Query, Request, status
@@ -146,6 +146,10 @@ async def list_delivery_queue(
     service: FromDishka[DeliveryService],
     skip: Annotated[int, Query(ge=0, description="Число пропускаемых записей")] = 0,
     limit: Annotated[int, Query(ge=1, le=100, description="Размер страницы")] = 100,
+    scope: Annotated[
+        Literal["queue", "history"],
+        Query(description="queue — активная очередь; history — завершённые отправки"),
+    ] = "queue",
 ) -> DeliveryQueuePageDTO:
     """
     Постраничный список очереди доставки.
@@ -160,4 +164,4 @@ async def list_delivery_queue(
     - **DeliveryQueuePageDTO**: Список элементов и общее количество записей.
     """
     _ = request
-    return await service.list_delivery_queue_page(skip=skip, limit=limit)
+    return await service.list_delivery_queue_page(skip=skip, limit=limit, scope=scope)

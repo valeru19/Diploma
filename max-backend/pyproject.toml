@@ -22,6 +22,8 @@ dependencies = [
     "slowapi>=0.1.9",
     "structlog>=24.1",
     "uvicorn>=0.29",
+    "PyJWT>=2.8",
+    "python-multipart>=0.0.9",
 ]
 
 [tool.poetry]
@@ -30,6 +32,22 @@ package-mode = false
 [tool.poetry.group.dev.dependencies]
 pytest = ">=8.0"
 pytest-asyncio = ">=0.23"
+
+[tool.pyright]
+venvPath = "."
+venv = ".venv"
+pythonVersion = "3.11"
+include = ["app", "tests", "alembic"]
+typeCheckingMode = "basic"
+extraPaths = ["."]
+
+[tool.basedpyright]
+venvPath = "."
+venv = ".venv"
+pythonVersion = "3.11"
+include = ["app", "tests", "alembic"]
+typeCheckingMode = "basic"
+extraPaths = ["."]
 
 [build-system]
 requires = ["poetry-core>=1.9.0"]

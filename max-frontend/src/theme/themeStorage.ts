@@ -1,3 +1,7 @@
+/**
+ * Персистентность темы UI (localStorage).
+ * Не путать с JWT — токен только в HttpOnly cookie.
+ */
 export type ThemeMode = "light" | "dark";
 
 const STORAGE_KEY = "max-broadcast-theme";

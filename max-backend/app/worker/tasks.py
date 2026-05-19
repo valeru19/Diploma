@@ -1,22 +1,57 @@
 import asyncio
+import random
 from datetime import datetime, timezone
+from pathlib import Path
 
 import httpx
+from redis.asyncio import Redis
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.orm import selectinload
 
 from app.bot.client import MaxApiClient
+from app.bot.media_delivery import (
+    deliver_message_with_media_to_chat,
+    format_delivery_http_error,
+    is_attachment_not_ready_error,
+)
 from app.core.config import get_settings
 from app.models.broadcast_log import BroadcastLog
 from app.models.chat import Chat
 from app.models.delivery_queue import DeliveryQueue
+from app.models.media_asset import MediaAsset
 from app.models.message import Message
+from app.models.message_media_link import MessageMediaLink
+from app.repositories.delivery_queue_repository import DeliveryQueueRepository
+from app.storage.local_media_storage import LocalMediaStorage
 from app.utils.logger import get_logger
 from app.worker.celery_app import celery_app
 
 logger = get_logger(__name__)
 settings = get_settings()
+
+
+def _is_retryable_delivery_error(exc: httpx.HTTPError) -> bool:
+    """Сетевые сбои, 5xx, 429 и attachment.not.ready — повторять через Celery."""
+    if isinstance(exc, httpx.TransportError):
+        return True
+    if is_attachment_not_ready_error(exc):
+        return True
+    if isinstance(exc, httpx.HTTPStatusError):
+        status_code = exc.response.status_code
+        if status_code in (429, 502, 503, 504):
+            return True
+    return False
+
+
+def _celery_retry_countdown(exc: httpx.HTTPError, retries: int) -> int:
+    """Для doc/file — длиннее пауза, чем экспонента 2^n сек (MAX обрабатывает вложение)."""
+    if is_attachment_not_ready_error(exc):
+        base = settings.delivery_attachment_not_ready_retry_min_seconds
+        return min(settings.delivery_retry_backoff_max_seconds, base * (2**retries))
+    base_delay = 2**retries
+    jitter = random.uniform(0, 1)
+    return min(settings.delivery_retry_backoff_max_seconds, int(base_delay + jitter))
 
 
 def _add_broadcast_log(
@@ -40,62 +75,85 @@ def _add_broadcast_log(
 
 
 def _make_worker_session_factory() -> tuple[AsyncEngine, async_sessionmaker[AsyncSession]]:
-    """
-    Создает engine/session_factory в рамках текущего event loop задачи Celery.
-
-    В worker-режиме задачи вызываются через asyncio.run(), который создает новый loop
-    на каждый запуск. Поэтому нельзя безопасно переиспользовать глобальный AsyncEngine
-    между задачами — это приводит к "Future attached to a different loop".
-    """
     engine = create_async_engine(settings.database_url, pool_pre_ping=True)
     session_factory = async_sessionmaker(engine, expire_on_commit=False)
     return engine, session_factory
 
 
 async def _dispatch_due_delivery_queue_items() -> int:
-    """
-    Алгоритм диспетчеризации:
-    1) выбирает pending-элементы, у которых scheduled_at <= now (UTC);
-    2) помечает их как queued и фиксирует транзакцию;
-    3) отправляет в Celery отдельную задачу send_delivery_queue_item для каждого элемента.
-    """
     engine, session_factory = _make_worker_session_factory()
+    claimed_ids: list[int] = []
     try:
         async with session_factory() as session:
-            # now: datetime с tz=UTC, единая временная точка отбора.
             now = datetime.now(timezone.utc)
-            # stmt: SQLAlchemy Select[DeliveryQueue] с лимитом батча.
-            stmt = (
-                select(DeliveryQueue)
-                .where(DeliveryQueue.status == "pending", DeliveryQueue.scheduled_at <= now)
-                .order_by(DeliveryQueue.scheduled_at.asc())
-                .limit(settings.celery_dispatch_batch_size)
+            repository = DeliveryQueueRepository()
+            claimed = await repository.claim_due_pending_for_dispatch(
+                session,
+                scheduled_before=now,
+                limit=settings.celery_dispatch_batch_size,
             )
-            result = await session.execute(stmt)
-            # queue_items: list[DeliveryQueue], кандидаты в обработку текущего тика.
-            queue_items = list(result.scalars().all())
-
-            for item in queue_items:
-                item.status = "queued"
-
             await session.commit()
+            claimed_ids = [item.primary_key for item in claimed]
     finally:
         await engine.dispose()
 
-    for item in queue_items:
-        send_delivery_queue_item.delay(item.primary_key)
+    for queue_item_primary_key in claimed_ids:
+        send_delivery_queue_item.delay(queue_item_primary_key)
 
-    return len(queue_items)
+    if claimed_ids:
+        logger.info("delivery_dispatch_claimed", count=len(claimed_ids), ids=claimed_ids)
+
+    return len(claimed_ids)
 
 
 @celery_app.task(name="app.worker.tasks.dispatch_due_delivery_queue_items")
 def dispatch_due_delivery_queue_items() -> int:
-    """Периодически ищет записи очереди, которые пора отправлять."""
     return asyncio.run(_dispatch_due_delivery_queue_items())
 
 
+async def _send_message_via_max(
+    client: MaxApiClient,
+    message: Message,
+    chat: Chat,
+    redis: Redis | None,
+) -> None:
+    storage = LocalMediaStorage(Path(settings.media_upload_root))
+    asset_paths: list[tuple[MediaAsset, Path]] = []
+    if message.media_links:
+        for link in sorted(message.media_links, key=lambda item: item.sort_order):
+            asset_paths.append((link.media_asset, storage.resolve_relative_path(link.media_asset.file_path)))
+    elif message.media_asset is not None:
+        asset_paths.append(
+            (message.media_asset, storage.resolve_relative_path(message.media_asset.file_path)),
+        )
+
+    text = message.text.strip() if message.text else ""
+    await deliver_message_with_media_to_chat(
+        client,
+        redis,
+        settings,
+        chat_id=chat.max_chat_id,
+        text=text,
+        assets=asset_paths,
+    )
+
+
+async def _mark_delivery_failed_final(queue_item_primary_key: int, error_text: str) -> None:
+    """После исчерпания Celery-retry переводит запись в failed."""
+    engine, session_factory = _make_worker_session_factory()
+    try:
+        async with session_factory() as session:
+            queue_item = await session.get(DeliveryQueue, queue_item_primary_key)
+            if queue_item is None or queue_item.status in {"sent", "cancelled"}:
+                return
+            queue_item.status = "failed"
+            queue_item.last_error = error_text[:1000]
+            await session.commit()
+    finally:
+        await engine.dispose()
+
+
 async def _send_delivery_queue_item(queue_item_primary_key: int) -> None:
-    """Отправляет один элемент очереди в MAX API и обновляет итоговый статус."""
     engine, session_factory = _make_worker_session_factory()
     try:
         async with session_factory() as session:
@@ -103,12 +161,14 @@ async def _send_delivery_queue_item(queue_item_primary_key: int) -> None:
                 select(DeliveryQueue)
                 .options(
                     selectinload(DeliveryQueue.chat),
-                    selectinload(DeliveryQueue.message),
+                    selectinload(DeliveryQueue.message)
+                    .selectinload(Message.media_links)
+                    .selectinload(MessageMediaLink.media_asset),
+                    selectinload(DeliveryQueue.message).selectinload(Message.media_asset),
                 )
                 .where(DeliveryQueue.primary_key == queue_item_primary_key)
             )
             result = await session.execute(stmt)
-            # queue_item: DeliveryQueue | None, загружается вместе с chat/message.
             queue_item = result.scalar_one_or_none()
 
             if queue_item is None:
@@ -118,12 +178,18 @@ async def _send_delivery_queue_item(queue_item_primary_key: int) -> None:
             if queue_item.status in {"sent", "cancelled"}:
                 return
 
-            # attempts: int, увеличиваем перед сетевым вызовом для корректной диагностики.
+            if queue_item.status not in {"queued", "retrying"}:
+                logger.warning(
+                    "delivery_queue_item_unexpected_status",
+                    queue_item_primary_key=queue_item_primary_key,
+                    status=queue_item.status,
+                )
+                return
+
             queue_item.status = "processing"
             queue_item.attempts += 1
             await session.flush()
 
-            # chat/message: связанные ORM-сущности, нужны для target id и текста отправки.
             chat: Chat = queue_item.chat
             message: Message = queue_item.message
 
@@ -134,32 +200,58 @@ async def _send_delivery_queue_item(queue_item_primary_key: int) -> None:
                 await session.commit()
                 return
 
-            # client: локальный MaxApiClient на время задачи; закрывается в finally.
             client = MaxApiClient(
                 base_url=settings.max_api_base_url,
                 token=settings.max_token,
                 timeout=settings.max_request_timeout,
             )
+            redis = Redis.from_url(settings.redis_url, decode_responses=False)
             try:
-                # Передаем внешний chat.max_chat_id и message.text в MAX API.
-                await client.send_chat_message(chat_id=chat.max_chat_id, text=message.text)
+                await _send_message_via_max(client, message, chat, redis)
                 queue_item.status = "sent"
                 queue_item.delivered_at = datetime.now(timezone.utc)
                 queue_item.last_error = None
                 _add_broadcast_log(session, message=message, chat=chat, sent=1, failed=0)
                 await session.commit()
             except httpx.HTTPError as exc:
+                error_text = format_delivery_http_error(exc)
+                queue_item.last_error = error_text
+                if _is_retryable_delivery_error(exc):
+                    queue_item.status = "retrying"
+                    await session.commit()
+                    raise
                 queue_item.status = "failed"
-                queue_item.last_error = str(exc)[:1000]
                 _add_broadcast_log(session, message=message, chat=chat, sent=0, failed=1)
                 await session.commit()
             finally:
+                await redis.aclose()
                 await client.aclose()
     finally:
         await engine.dispose()
 
 
-@celery_app.task(name="app.worker.tasks.send_delivery_queue_item")
-def send_delivery_queue_item(queue_item_primary_key: int) -> None:
-    """Отправляет одно сообщение из очереди в конкретную беседу."""
-    asyncio.run(_send_delivery_queue_item(queue_item_primary_key))
+@celery_app.task(
+    bind=True,
+    name="app.worker.tasks.send_delivery_queue_item",
+    max_retries=settings.delivery_max_retries,
+)
+def send_delivery_queue_item(self, queue_item_primary_key: int) -> None:
+    """
+    Отправка одной доставки с retry (exponential backoff + jitter в Celery).
+
+    При исчерпании попыток последний HTTPError пробрасывается в лог Celery;
+    запись остаётся в status=retrying или failed в зависимости от _send_delivery_queue_item.
+    """
+    try:
+        asyncio.run(_send_delivery_queue_item(queue_item_primary_key))
+    except httpx.HTTPError as exc:
+        if _is_retryable_delivery_error(exc) and self.request.retries < self.max_retries:
+            countdown = _celery_retry_countdown(exc, self.request.retries)
+            raise self.retry(exc=exc, countdown=countdown) from exc
+        asyncio.run(_mark_delivery_failed_final(queue_item_primary_key, str(exc)))
+        logger.error(
+            "delivery_queue_item_failed_final",
+            queue_item_primary_key=queue_item_primary_key,
+            error=str(exc),
+        )
+        raise

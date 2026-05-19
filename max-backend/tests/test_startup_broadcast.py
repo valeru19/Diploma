@@ -1,8 +1,13 @@
+from typing import cast
 from unittest.mock import AsyncMock
 
 import pytest
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.services.broadcast_service import BroadcastService
+from app.bot.client import MaxApiClient
+from app.repositories.broadcast_repository import BroadcastRepository
+from app.utils.rate_limiter import SimpleRateLimiter
 
 
 class FakeMaxClient:
@@ -42,10 +47,10 @@ async def test_startup_broadcast_sends_message_to_joined_chats() -> None:
     client = FakeMaxClient()
     repository = FakeRepository()
     service = BroadcastService(
-        client=client,
-        limiter=FakeLimiter(),
-        session=AsyncMock(),
-        repository=repository,
+        client=cast(MaxApiClient, client),
+        limiter=cast(SimpleRateLimiter, FakeLimiter()),
+        session=cast(AsyncSession, AsyncMock(spec=AsyncSession)),
+        repository=cast(BroadcastRepository, repository),
     )
 
     result = await service.broadcast_startup_message("Старт")

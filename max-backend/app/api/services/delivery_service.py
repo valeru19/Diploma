@@ -7,11 +7,12 @@ from app.api.dto.delivery import (
     DeliveryQueueItemDTO,
     DeliveryQueuePageDTO,
 )
+from app.core.config import Settings, get_settings
 from app.core.exceptions import NotFoundException, ValidationException
 from app.models.chat import Chat
 from app.models.delivery_queue import DeliveryQueue
 from app.repositories.chat_repository import ChatRepository
-from app.repositories.delivery_queue_repository import DeliveryQueueRepository
+from app.repositories.delivery_queue_repository import DeliveryListScope, DeliveryQueueRepository
 from app.repositories.message_repository import MessageRepository
 
 
@@ -32,6 +33,7 @@ class DeliveryService:
         chat_repository: ChatRepository,
         message_repository: MessageRepository,
         delivery_queue_repository: DeliveryQueueRepository,
+        settings: Settings | None = None,
     ) -> None:
         # ***session: транзакции и flush/commit в рамках одного HTTP-запроса.***
         self._session = session
@@ -41,6 +43,7 @@ class DeliveryService:
         self._message_repository = message_repository
         # ***delivery_queue_repository: операции с таблицей DeliveryQueue.***
         self._delivery_queue_repository = delivery_queue_repository
+        self._settings = settings or get_settings()
 
     async def create_immediate_deliveries(
         self,
@@ -80,8 +83,12 @@ class DeliveryService:
         if scheduled_at is None:
             raise ValidationException("Поле scheduled_at обязательно для отложенной доставки.")
 
+        if len(chat_ids) > 100:
+            raise ValidationException("Слишком много chat_ids за один запрос.")
+
         normalized = scheduled_at if scheduled_at.tzinfo else scheduled_at.replace(tzinfo=timezone.utc)
-        if normalized <= datetime.now(timezone.utc):
+        min_future = datetime.now(timezone.utc).timestamp() + self._settings.delivery_schedule_min_future_seconds
+        if normalized.timestamp() < min_future:
             raise ValidationException("Время scheduled_at должно быть в будущем.")
 
         return await self.schedule(
@@ -232,17 +239,22 @@ class DeliveryService:
             raise NotFoundException()
         return self._to_dto(queue_item)
 
-    async def list_delivery_queue_page(self, skip: int, limit: int) -> DeliveryQueuePageDTO:
+    async def list_delivery_queue_page(
+        self,
+        skip: int,
+        limit: int,
+        *,
+        scope: DeliveryListScope = "queue",
+    ) -> DeliveryQueuePageDTO:
         """
-        Возвращает страницу очереди доставки, отсортированную по плановому времени.
-
-        :param skip: Смещение для пагинации.
-        :param limit: Размер страницы.
+        queue — активные задачи (ближайшая отправка сверху).
+        history — отправленные/отменённые/ошибки (новые сверху).
         """
-        queue_items, total = await self._delivery_queue_repository.get_queue_items_paginated(
+        queue_items, total = await self._delivery_queue_repository.get_items_paginated(
             self._session,
             skip=skip,
             limit=limit,
+            scope=scope,
         )
         return DeliveryQueuePageDTO(
             items=[self._to_dto(item) for item in queue_items],
@@ -279,6 +291,7 @@ class DeliveryService:
             message_primary_key=queue_item.message_primary_key,
             chat_primary_key=queue_item.chat_primary_key,
             max_chat_id=queue_item.chat.max_chat_id,
+            chat_title=queue_item.chat.title,
             text=queue_item.message.text,
             scheduled_at=queue_item.scheduled_at,
             delivered_at=queue_item.delivered_at,

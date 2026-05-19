@@ -1,3 +1,4 @@
+/** Пустой список: заголовок + подсказка (без данных после успешной загрузки). */
 import type { ReactNode } from "react";
 
 type EmptyStateProps = {

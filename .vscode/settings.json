@@ -1,0 +1,11 @@
+{
+  "python.defaultInterpreterPath": "${workspaceFolder}/max-backend/.venv/Scripts/python.exe",
+  "python.terminal.activateEnvironment": true,
+  "python.analysis.diagnosticMode": "workspace",
+  "python.analysis.extraPaths": ["${workspaceFolder}/max-backend"],
+  "basedpyright.analysis.diagnosticMode": "workspace",
+  "basedpyright.analysis.extraPaths": ["${workspaceFolder}/max-backend"],
+  "basedpyright.venvPath": "max-backend",
+  "basedpyright.venv": ".venv",
+  "basedpyright.configFile": "${workspaceFolder}/max-backend/pyproject.toml"
+}

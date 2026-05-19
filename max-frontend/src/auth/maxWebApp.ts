@@ -1,3 +1,9 @@
+/**
+ * Интеграция с MAX Mini App SDK (скрипт max-web-app.js в index.html).
+ *
+ * initData — подписанная строка пользователя; бэкенд проверяет HMAC в POST /auth/max/init.
+ * waitForMaxInitData — polling, т.к. React монтируется раньше, чем SDK заполнит window.WebApp.
+ */
 declare global {
   interface Window {
     WebApp?: {

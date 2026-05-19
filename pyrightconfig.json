@@ -1,0 +1,16 @@
+{
+  "include": ["max-backend/app", "max-backend/tests", "max-backend/alembic"],
+  "exclude": ["**/node_modules", "**/__pycache__", "**/.venv", "max-frontend"],
+  "venvPath": "max-backend",
+  "venv": ".venv",
+  "pythonVersion": "3.11",
+  "extraPaths": ["max-backend"],
+  "typeCheckingMode": "basic",
+  "executionEnvironments": [
+    {
+      "root": "max-backend",
+      "extraPaths": ["max-backend"],
+      "pythonVersion": "3.11"
+    }
+  ]
+}

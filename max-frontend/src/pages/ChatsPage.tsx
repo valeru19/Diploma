@@ -1,3 +1,9 @@
+/**
+ * Страница «Беседы» — локальный каталог chats (max_chat_id, title, is_active).
+ *
+ * «Обновить из MAX» — POST /chats/sync-from-max-platform (подтягивает беседы, где есть бот).
+ * Редактирование title/is_active не трогает MAX API, только нашу БД.
+ */
 import { useCallback, useEffect, useState } from "react";
 
 import { ChatDTO, deleteChat, listChats, syncChatsFromMaxPlatform, updateChat } from "@/api/chats";
@@ -92,7 +98,7 @@ export function ChatsPage() {
         <div className="card card--flash-error">
           <div className="error">{error}</div>
           <div className="row row--actions-sm">
-            <button type="button" className="secondary" onClick={() => setError(null)}>
+            <button type="button" className="secondary btn-hover-danger" onClick={() => setError(null)}>
               Закрыть
             </button>
           </div>
@@ -155,19 +161,24 @@ export function ChatsPage() {
                 <footer className="chat-card__footer">
                   {editingId === chat.primary_key ? (
                     <div className="row chat-card__actions">
-                      <button type="button" disabled={busy} onClick={() => void saveEdit(chat.primary_key)}>
+                      <button
+                        type="button"
+                        className="secondary btn-hover-success"
+                        disabled={busy}
+                        onClick={() => void saveEdit(chat.primary_key)}
+                      >
                         Сохранить
                       </button>
-                      <button type="button" className="secondary" disabled={busy} onClick={cancelEdit}>
+                      <button type="button" className="secondary btn-hover-danger" disabled={busy} onClick={cancelEdit}>
                         Отмена
                       </button>
                     </div>
                   ) : (
                     <div className="row chat-card__actions">
-                      <button type="button" className="secondary" disabled={busy} onClick={() => startEdit(chat)}>
+                      <button type="button" className="secondary btn-hover-warning" disabled={busy} onClick={() => startEdit(chat)}>
                         Изменить
                       </button>
-                      <button type="button" className="secondary" disabled={busy} onClick={() => void remove(chat)}>
+                      <button type="button" className="secondary btn-hover-danger" disabled={busy} onClick={() => void remove(chat)}>
                         Удалить
                       </button>
                     </div>

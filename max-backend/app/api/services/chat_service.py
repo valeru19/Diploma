@@ -11,6 +11,7 @@ from app.bot.max_chat_payload import extract_chat_id, extract_chat_title
 from app.core.exceptions import NotFoundException, ValidationException
 from app.models.chat import Chat
 from app.repositories.chat_repository import ChatRepository
+from app.repositories.delivery_queue_repository import DeliveryQueueRepository
 
 
 class ChatService:
@@ -18,10 +19,12 @@ class ChatService:
         self,
         session: AsyncSession,
         chat_repository: ChatRepository,
+        delivery_queue_repository: DeliveryQueueRepository,
         max_client: MaxApiClient,
     ) -> None:
         self._session = session
         self._chat_repository = chat_repository
+        self._delivery_queue_repository = delivery_queue_repository
         self._max_client = max_client
 
     async def create(self, payload: ChatCreateRequestDTO) -> ChatDTO:
@@ -97,6 +100,7 @@ class ChatService:
                     title=title,
                     in_catalog=catalog is not None,
                     catalog_primary_key=catalog.primary_key if catalog else None,
+                    catalog_is_active=catalog.is_active if catalog is not None else None,
                 )
             )
         return out
@@ -131,7 +135,8 @@ class ChatService:
         return self._to_dto(chat)
 
     async def delete(self, primary_key: int) -> None:
-        """Удаляет Chat по внутреннему ID."""
+        """Удаляет Chat по внутреннему ID вместе с записями очереди доставки."""
+        await self._delivery_queue_repository.delete_by_chat_primary_key(self._session, primary_key)
         deleted = await self._chat_repository.delete(self._session, primary_key)
         if not deleted:
             raise NotFoundException()

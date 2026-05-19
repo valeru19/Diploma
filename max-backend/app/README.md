@@ -28,7 +28,15 @@
 - `DeliveryQueue` — “когда и в каком статусе отправка”.
 - `BroadcastLog` — “чем закончилась попытка отправки”.
 
+## Безопасность
+
+- **Вход**: `auth_router` → `AuthService` → проверка MAX `initData` и пароля деканата.
+- **Сессия API**: access JWT (`JwtTokenService`), отзыв по `jti` (`TokenRevocationStore`).
+- **Защита пароля**: `PasswordAttemptGuard` (Redis, по `max_user_id`).
+- **Запросы к API**: `require_access_token` на роутерах messages/chats/deliveries/broadcast.
+
 ## Важные замечания
-- Ограничение входящего API-трафика: `slowapi` + Redis.
+
+- Ограничение входящего API-трафика: `slowapi` + Redis (по IP).
 - Фоновая обработка: Celery worker + beat.
-- В `main.py` сейчас есть runtime-совместимость схемы БД (временная миграционная логика).
+- Схема БД: Alembic + при необходимости dev-совместимость в `main.py`.

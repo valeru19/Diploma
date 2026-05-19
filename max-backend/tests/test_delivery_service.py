@@ -45,7 +45,7 @@ async def test_create_scheduled_deliveries_requires_future_time() -> None:
 async def test_list_delivery_queue_page_delegates_to_repository() -> None:
     session = AsyncMock()
     repo = MagicMock()
-    repo.get_queue_items_paginated = AsyncMock(return_value=([], 0))
+    repo.get_items_paginated = AsyncMock(return_value=([], 0))
     service = DeliveryService(
         session=session,
         chat_repository=MagicMock(),
@@ -57,7 +57,7 @@ async def test_list_delivery_queue_page_delegates_to_repository() -> None:
 
     assert page.items == []
     assert page.total == 0
-    repo.get_queue_items_paginated.assert_awaited_once_with(session, skip=5, limit=20)
+    repo.get_items_paginated.assert_awaited_once_with(session, skip=5, limit=20, scope="queue")
 
 
 def _chat_mock(max_chat_id: int = -1, primary_key: int = 10) -> MagicMock:

@@ -6,13 +6,30 @@
 ## Файлы и их смысл
 
 ### `config.py`
-- `Settings` читает env-переменные.
-- Хранит настройки БД, Redis, MAX API, Celery, лимитов.
+- `Settings` читает env-переменные (см. `.env.example`).
+- Группы: MAX API, БД, Redis, Celery, SlowAPI, JWT, лимиты пароля деканата, CORS.
+
+### `jwt_token_service.py`
+- Выпуск и проверка access JWT через **PyJWT** (HS256).
+- Claims: `sub`, `max_user_id`, `iat`, `nbf`, `exp`, `iss`, `aud`, `jti`.
+- `JWT_LEEWAY_SECONDS` — допуск рассинхрона часов.
+
+### `token_revocation_store.py`
+- Denylist отозванных `jti` в Redis (`jwt:revoked:{jti}`), TTL до `exp`.
+
+### `password_attempt_guard.py`
+- Backoff и lockout для `POST /auth/max/password` по SHA-256(`max_user_id`).
+- Только Redis; статус `User` в БД не блокируется.
+
+### `security.py`
+- Валидация подписи MAX Web App `initData`.
+- Сравнение SHA-256 пароля деканата с `DEAN_ACCESS_PASSWORD_SHA256`.
 
 ### `container.py`
 - Описывает DI-граф (`Dishka`).
-- Решает, как создавать репозитории, сервисы, клиентов и сессии.
-- Передает зависимости в роутеры через `FromDishka`.
+- Scope.APP: `Settings`, Redis, `JwtTokenService`, `TokenRevocationStore`, `PasswordAttemptGuard`, `MaxApiClient`, …
+- Scope.REQUEST: сессия БД, репозитории, сервисы use-case.
+- Передаёт зависимости в роутеры через `FromDishka` / `@inject`.
 
 ### `database.py`
 - `get_session()` управляет транзакционным циклом:

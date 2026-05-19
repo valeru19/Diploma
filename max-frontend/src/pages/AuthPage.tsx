@@ -1,3 +1,13 @@
+/**
+ * Страница входа (/auth).
+ *
+ * Фазы:
+ * - init: проверка initData (авто при открытии в MAX или кнопка «Продолжить»).
+ * - password: если бэкенд вернул password_required (первый вход сотрудника).
+ *
+ * После успеха — markAuthenticated() → GET /me; при ошибке cookie — COOKIE_SESSION_ERROR.
+ * autoInit: один раз при наличии initData; cooldown в sessionStorage против спама API.
+ */
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 
@@ -8,6 +18,23 @@ import { extractApiError } from "@/lib/errors";
 
 type Phase = "init" | "password";
 
+/** Ключ sessionStorage: не дергать authInit чаще раза в минуту после сбоя. */
+const AUTO_INIT_COOLDOWN_KEY = "max_auth_auto_init_cooldown_ms";
+
+function isAutoInitOnCooldown(): boolean {
+  const raw = sessionStorage.getItem(AUTO_INIT_COOLDOWN_KEY);
+  if (!raw) return false;
+  const until = Number.parseInt(raw, 10);
+  return Number.isFinite(until) && Date.now() < until;
+}
+
+function startAutoInitCooldown(ms = 60_000): void {
+  sessionStorage.setItem(AUTO_INIT_COOLDOWN_KEY, String(Date.now() + ms));
+}
+
+const COOKIE_SESSION_ERROR =
+  "Сервер принял вход, но браузер не сохранил cookie сессии. Перезапустите фронт (npm run dev), проверьте ngrok→5173 и в .env бэкенда: AUTH_COOKIE_PATH=/api.";
+
 export function AuthPage() {
   const [initData, setInitData] = useState<string>(() => readInitDataFromMax());
   const [phase, setPhase] = useState<Phase>("init");
@@ -17,10 +44,20 @@ export function AuthPage() {
   const [sdkInfo, setSdkInfo] = useState(() => getMaxWebAppInfo());
   const autoInitAttempted = useRef(false);
 
-  const { login, isAuthenticated } = useAuth();
+  const { markAuthenticated, isAuthenticated } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const from = (location.state as { from?: { pathname: string } } | null)?.from?.pathname ?? "/messages";
+
+  /** Сервер уже выставил cookie; подтверждаем сессию через /me. */
+  const finishLogin = async (): Promise<boolean> => {
+    const ok = await markAuthenticated();
+    if (!ok) {
+      setError(COOKIE_SESSION_ERROR);
+      startAutoInitCooldown();
+    }
+    return ok;
+  };
 
   useEffect(() => {
     if (isAuthenticated) {
@@ -43,7 +80,13 @@ export function AuthPage() {
   }, []);
 
   useEffect(() => {
-    if (isAuthenticated || phase !== "init" || busy || autoInitAttempted.current) {
+    if (
+      isAuthenticated ||
+      phase !== "init" ||
+      busy ||
+      autoInitAttempted.current ||
+      isAutoInitOnCooldown()
+    ) {
       return;
     }
     const raw = initData.trim();
@@ -54,20 +97,21 @@ export function AuthPage() {
     setBusy(true);
     setError(null);
     void authInit(raw)
-      .then((response) => {
+      .then(async (response) => {
         if (response.password_required) {
           setPhase("password");
-        } else if (response.token) {
-          login(response.token.access_token);
+        } else if (response.authenticated) {
+          await finishLogin();
         }
       })
       .catch((err: unknown) => {
         setError(extractApiError(err) ?? "Ошибка проверки initData");
+        startAutoInitCooldown(30_000);
       })
       .finally(() => {
         setBusy(false);
       });
-  }, [initData, phase, isAuthenticated, sdkInfo.available, busy, login]);
+  }, [initData, phase, isAuthenticated, sdkInfo.available, busy, markAuthenticated]);
 
   const submitInit = async (event: FormEvent) => {
     event.preventDefault();
@@ -81,8 +125,8 @@ export function AuthPage() {
       const response = await authInit(initData.trim());
       if (response.password_required) {
         setPhase("password");
-      } else if (response.token) {
-        login(response.token.access_token);
+      } else if (response.authenticated) {
+        await finishLogin();
       }
     } catch (err: unknown) {
       setError(extractApiError(err) ?? "Ошибка проверки initData");
@@ -96,8 +140,10 @@ export function AuthPage() {
     setError(null);
     setBusy(true);
     try {
-      const token = await authWithPassword(initData.trim(), password);
-      login(token.access_token);
+      const response = await authWithPassword(initData.trim(), password);
+      if (response.authenticated) {
+        await finishLogin();
+      }
     } catch (err: unknown) {
       setError(extractApiError(err) ?? "Не удалось подтвердить пароль");
     } finally {
@@ -108,6 +154,9 @@ export function AuthPage() {
   return (
     <div className="card card--auth">
       <h2>Авторизация в MAX Broadcast</h2>
+      <p className="muted auth-hint">
+        Сессия хранится в защищённой HttpOnly cookie. Токен не сохраняется в localStorage.
+      </p>
       {phase === "init" && (
         <form onSubmit={submitInit}>
           <label htmlFor="auth-init-data">initData</label>
@@ -118,7 +167,7 @@ export function AuthPage() {
             placeholder="initData"
           />
           <div className="row row--actions">
-            <button type="submit" disabled={busy}>
+            <button type="submit" className="secondary btn-hover-success" disabled={busy}>
               {busy ? "Проверяем..." : "Продолжить"}
             </button>
             <button
@@ -148,12 +197,12 @@ export function AuthPage() {
             autoFocus
           />
           <div className="row row--actions">
-            <button type="submit" disabled={busy || !password}>
+            <button type="submit" className="secondary btn-hover-success" disabled={busy || !password}>
               {busy ? "Проверяем..." : "Подтвердить"}
             </button>
             <button
               type="button"
-              className="secondary"
+              className="secondary btn-hover-danger"
               onClick={() => {
                 setPhase("init");
                 setPassword("");

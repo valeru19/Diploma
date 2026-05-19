@@ -32,6 +32,8 @@ services:
         condition: service_started
     ports:
       - "8000:8000"
+    volumes:
+      - ./storage/uploads:/app/storage/uploads
     restart: unless-stopped
 
   bot-worker:
@@ -50,6 +52,8 @@ services:
       redis:
         condition: service_started
     command: ["celery", "-A", "app.worker.celery_app:celery_app", "worker", "--loglevel=INFO"]
+    volumes:
+      - ./storage/uploads:/app/storage/uploads
     restart: unless-stopped
 
   bot-beat:

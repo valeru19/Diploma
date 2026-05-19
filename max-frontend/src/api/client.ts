@@ -1,27 +1,50 @@
 /**
- * Общий HTTP-клиент (axios) для REST бэкенда.
+ * Единый HTTP-клиент приложения (axios).
  *
- * - `baseURL`: из `VITE_API_BASE_URL` или прокси `/api` в dev.
- * - `setAccessToken`: выставляет Bearer для всех запросов (см. `AuthContext`).
+ * Безопасность:
+ * - `withCredentials: true` — браузер отправляет HttpOnly cookie с JWT; JavaScript не видит токен.
+ * - В localStorage токен намеренно НЕ пишется (см. AuthContext).
+ *
+ * Обработка сессии:
+ * - `AuthProvider` регистрирует `registerUnauthorizedHandler` — при «конце сессии» сбрасывает state и ведёт на /auth.
+ * - Запросы вроде GET /auth/max/me передают `skipAuthRedirect: true`, чтобы 401 при проверке сессии
+ *   не вызывал бесконечный редирект.
  */
-import axios, { AxiosInstance } from "axios";
+import axios, { AxiosError, AxiosInstance, InternalAxiosRequestConfig } from "axios";
 
+import { extractApiError } from "@/lib/errors";
+import { shouldEndSessionOnHttpError } from "@/lib/sessionErrors";
+
+/** Базовый URL API; в dev Vite проксирует /api → бэкенд (см. vite.config). */
 const BASE_URL = (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? "/api";
-
-let accessToken: string | null = null;
 
 export const apiClient: AxiosInstance = axios.create({
   baseURL: BASE_URL,
   timeout: 15_000,
+  withCredentials: true,
 });
 
-apiClient.interceptors.request.use((config) => {
-  if (accessToken) {
-    config.headers.Authorization = `Bearer ${accessToken}`;
-  }
-  return config;
-});
+/** Расширение конфига axios для отключения автоматического logout на конкретном запросе. */
+export type AuthInterceptorConfig = InternalAxiosRequestConfig & {
+  skipAuthRedirect?: boolean;
+};
 
-export function setAccessToken(token: string | null): void {
-  accessToken = token;
+/** Колбэк из AuthContext: очистить session и navigate('/auth'). */
+let onUnauthorized: (() => void) | null = null;
+
+export function registerUnauthorizedHandler(handler: () => void): void {
+  onUnauthorized = handler;
 }
+
+apiClient.interceptors.response.use(
+  (response) => response,
+  (error: AxiosError) => {
+    const status = error.response?.status;
+    const config = error.config as AuthInterceptorConfig | undefined;
+    const detail = extractApiError(error);
+    if (onUnauthorized && !config?.skipAuthRedirect && shouldEndSessionOnHttpError(status, detail)) {
+      onUnauthorized();
+    }
+    return Promise.reject(error);
+  },
+);

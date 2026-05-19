@@ -2,6 +2,8 @@
 
 Vite + React + TypeScript клиент для backend `max-backend`. Запускается внутри MAX Mini App (через `window.WebApp.initData`) или в обычном браузере (для отладки, при ручном вводе initData).
 
+**Карта исходников для разработчиков:** [`src/README.md`](src/README.md) — слои, авторизация через cookie, поток медиа и валидация.
+
 ## Зависимости
 
 - Node.js 20+
@@ -41,12 +43,12 @@ npm run preview
 
 ```
 src/
-  api/           HTTP-клиент (axios): auth, messages, chats, deliveries
-  auth/          AuthContext (JWT в localStorage), RequireAuth, maxWebApp (initData)
-  components/    AppBrand, ThemeToggle, EmptyState, Skeleton
-  lib/           jwt, errors, text (превью строк)
+  api/           axios: auth, messages, chats, deliveries, media
+  auth/          AuthContext (HttpOnly cookie), RequireAuth, maxWebApp
+  components/    MediaAttachmentPicker, AppBrand, ThemeToggle, EmptyState, Skeleton
+  lib/           validation, mediaLimits, uploadMessageMedia, sessionErrors, errors
   theme/         ThemeContext, сохранение темы в localStorage
-  pages/         AuthPage, MessagesPage, ChatsPage, DeliveriesPage
+  pages/         AuthPage, MessagesPage, ChatsPage, DeliveriesPage, DeliveryHistoryPage
   routes.tsx     маршруты react-router-dom
   styles.css     тёмная/светлая тема, карточки, таблицы очереди, сетка бесед
   App.tsx        шапка (скрытие при скролле вниз), навигация, <Outlet />
@@ -58,15 +60,23 @@ src/
 ## Поток авторизации
 
 1. Подключается `max-web-app.js`; при наличии `window.WebApp.initData` внутри MAX выполняется автоматический `POST /auth/max/init`.
-2. Если `password_required = true` (первый вход пользователя MAX), показывается форма **секретного ключа**; после успешного `POST /auth/max/password` в БД выставляется флаг, дальше ключ не запрашивается.
-3. `access_token` сохраняется в `localStorage` и передаётся как `Authorization: Bearer ...`.
+2. Если `password_required = true` (первый вход пользователя MAX), показывается форма **секретного ключа**; после успешного `POST /auth/max/password` в БД выставляется `password_verified`, дальше ключ не запрашивается.
+3. Бэкенд выставляет JWT в **HttpOnly** cookie (`max_access_token`); JavaScript не читает токен. Сессия проверяется через `GET /auth/max/me`, выход — `POST /auth/max/logout`.
+
+На бэкенде для `/auth/max/password` действуют лимиты: по IP (SlowAPI) и по пользователю MAX (Redis backoff/lockout). При блокировке API отвечает **429** с `Retry-After`.
+
+При **401** (и при отдельных **403**, не связанных с ACL ресурса) axios-интерцептор сбрасывает сессию и перенаправляет на `/auth`.
+
+Валидация доставки (`scheduled_at` в будущем, положительные уникальные `chat_ids`, лимит 100) — в `src/lib/validation.ts` и на бэкенде в Pydantic/DTO.
 
 В обычном браузере можно вставить `initData` вручную и нажать «Продолжить».
 
 ## UI
 
-- **Сообщения** — создание и редактирование текста рассылок (автор из JWT); список с таблицей.
+- **Сообщения** — текст и до 10 вложений; загрузка через `POST /media/upload`; в MAX: несколько фото — одним сообщением, документы и смешанные типы — отдельными (см. подсказку в форме).
 - **Беседы** — каталог из MAX: карточки с названием, активность, синхронизация с платформой.
-- **Очередь доставки сообщений** (`/deliveries`) — выбор сообщения и бесед MAX, «Отправить сейчас» / планировщик даты-времени, таблица очереди с пагинацией и отменой.
+- **Очередь доставки** (`/deliveries`) — отправка сейчас / по расписанию, таблица очереди.
+- **История отправки** (`/deliveries/history`) — завершённые доставки по беседам.
+- Футер: **«При поддержке NextCore»** / ООО «Нексткор».
 - **Тема** — переключатель светлая / тёмная (сохраняется в `localStorage`).
 - Шрифт **Inter** (Google Fonts), подключение в `index.html`.

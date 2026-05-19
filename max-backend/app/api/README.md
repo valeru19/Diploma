@@ -22,10 +22,22 @@
 6. Если в сервисе ошибка — роутер преобразует ее в HTTP-статус.
 
 ## Основные домены API
+- **Auth** — `initData`, пароль деканата, JWT, logout (`auth_router`).
 - **Broadcast** — ручной запуск стартовой рассылки.
 - **Message** — CRUD контента сообщений.
 - **Chat** — CRUD локальных чатов.
 - **Delivery** — постановка в очередь, отмена, статус, список.
+
+## Авторизация запросов
+
+- Публично: `/auth/max/*`, `/health`.
+- Остальное: глобальная зависимость `require_access_token` в `main.py` (Bearer JWT + проверка denylist).
+
+## Rate limiting
+
+- `rate_limiter.py` — SlowAPI по IP (Redis).
+- На `POST /auth/max/password` дополнительно `AUTH_PASSWORD_IP_RATE_LIMIT`.
+- Перебор пароля по пользователю — `PasswordAttemptGuard` в `AuthService` (не SlowAPI).
 
 ## Пример (кратко)
 - `POST /messages` -> получаем `message_primary_key`.

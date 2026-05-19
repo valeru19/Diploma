@@ -6,7 +6,6 @@ import { StrictMode } from "react";
 import ReactDOM from "react-dom/client";
 import { RouterProvider } from "react-router-dom";
 
-import { AuthProvider } from "@/auth/AuthContext";
 import { router } from "@/routes";
 import { ThemeProvider } from "@/theme/ThemeContext";
 import { initThemeFromStorage } from "@/theme/themeStorage";
@@ -17,9 +16,7 @@ initThemeFromStorage();
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <ThemeProvider>
-      <AuthProvider>
-        <RouterProvider router={router} />
-      </AuthProvider>
+      <RouterProvider router={router} />
     </ThemeProvider>
   </StrictMode>,
 );

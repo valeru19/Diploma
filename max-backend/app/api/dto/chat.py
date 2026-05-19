@@ -48,3 +48,5 @@ class MaxPlatformChatDTO(BaseModel):
     title: str | None
     in_catalog: bool
     catalog_primary_key: int | None = None
+    # catalog_is_active: None, если беседы ещё нет в локальном каталоге.
+    catalog_is_active: bool | None = None

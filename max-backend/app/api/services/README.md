@@ -34,6 +34,11 @@
 - Базовый CRUD локального реестра чатов.
 - Ключевая бизнес-роль: хранит соответствие внутреннего ID и внешнего `max_chat_id`.
 
+### `AuthService`
+- `authenticate_init_data` — проверка `initData`, upsert `User`; при `password_verified` — JWT.
+- `authenticate_with_password` — guard (backoff/lockout) → проверка пароля → сброс счётчиков → JWT.
+- `revoke_access_token` — logout: `jti` в Redis denylist.
+
 ### `DeliveryService`
 - `send_now` — частный случай `schedule` с `scheduled_at = now`.
 - `schedule`:
@@ -43,6 +48,13 @@
   4) идемпотентно создает записи очереди (без дублей);  
   5) возвращает IDs элементов очереди.
 - `cancel/get_status/list_queue` — управление и мониторинг очереди.
+
+## Тесты рядом с доменом auth
+
+- `test_jwt_token_service.py` — PyJWT: выпуск, «токен из будущего», `aud`, leeway.
+- `test_password_attempt_guard.py` — lockout, backoff, сброс при успехе.
+
+Запуск: `poetry run pytest app/api/services -q`
 
 ## Что сервисы передают между слоями
 - Из роутеров: входные данные (ID, DTO-поля).

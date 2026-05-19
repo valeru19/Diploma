@@ -11,14 +11,18 @@ API-управляемый бот для MAX Messenger с поддержкой:
 - `PostgreSQL` + `SQLAlchemy` для хранения сущностей и состояния доставки.
 - `Alembic` для версионируемых миграций схемы БД.
 - `Redis` + `Celery` (`worker` + `beat`) для фоновой обработки очереди.
-- `slowapi` (Fixed Window) для защиты API-эндпоинтов от перегрузки.
+- `slowapi` (Fixed Window) для защиты API-эндпоинтов от перегрузки по IP.
+- **JWT (PyJWT, HS256)**: claims `sub`, `max_user_id`, `iat`, `nbf`, `exp`, `iss`, `aud`, `jti`; leeway для рассинхрона часов; отзыв токенов через Redis denylist (`jti`).
+- **Защита `/auth/max/password`**: лимит по `max_user_id` (backoff + lockout в Redis) и отдельный IP-лимит SlowAPI.
+- авторизация mini app: проверка подписи MAX `initData`, одноразовый пароль деканата (SHA-256 в конфиге).
 - опциональный `long polling` раннер для входящих событий MAX.
 
 ## Доменные сущности
 
 - `User` — инициатор задач рассылки.
 - `Chat` — беседа MAX (`max_chat_id`).
-- `Message` — текст и опциональный `media_payload` (под будущие фото/медиа).
+- `Message` — текст и опционально несколько вложений (`media_asset_ids` / `message_media_links`; загрузка через `POST /media/upload`).
+- `MediaAsset` — метаданные файла в `storage/uploads/`.
 - `DeliveryQueue` — задача доставки в конкретную беседу:
   - `scheduled_at`, `delivered_at`,
   - `status` (`pending/queued/processing/sent/failed/cancelled`),
@@ -27,14 +31,22 @@ API-управляемый бот для MAX Messenger с поддержкой:
 
 ## API
 
-**Авторизация**
+**Авторизация** (публичные, без Bearer на уровне роутера)
 
-- `POST /auth/max/init` — проверка `initData` mini app; при первом входе возвращает `password_required`, после подтверждения пароля в БД — сразу выдаёт JWT.
-- `POST /auth/max/password` — подтверждение секретным ключом деканата и выдача JWT.
+- `POST /auth/max/init` — проверка подписи `initData` MAX Web App; при первом входе — `password_required: true`, иначе JWT.
+- `POST /auth/max/password` — подтверждение пароля деканата и выдача JWT; многоуровневая защита от перебора (см. ниже).
+- `POST /auth/max/logout` — отзыв текущего access-токена (`jti` → Redis denylist до `exp`); Bearer опционален.
+
+Защищённые маршруты: JWT в **HttpOnly cookie** (`AUTH_COOKIE_NAME`) или заголовок `Authorization: Bearer`. После decode PyJWT проверяется denylist `jti` в Redis. Настройки cookie: `AUTH_COOKIE_*` в `.env.example`.
+
+**Медиа**
+
+- `POST /media/upload` — загрузка файла (MIME/magic bytes/лимит размера) → `media_asset_id` для `Message.media_asset_ids[]`.
+- Worker: [`app/bot/media_delivery.py`](app/bot/media_delivery.py) — группировка вложений под лимиты MAX (см. [`документация/МЕДИА_И_STORAGE.md`](../документация/МЕДИА_И_STORAGE.md)).
 
 **Сообщения и беседы (CRUD)**
 
-- `GET|POST /messages`, `GET|PATCH|DELETE /messages/{id}` — каталог текста рассылок.
+- `GET|POST /messages`, `GET|PATCH|DELETE /messages/{id}` — каталог рассылок (текст и/или `media_asset_ids[]`).
 - `GET|POST /chats`, `GET|PATCH|DELETE /chats/{id}` — локальный каталог бесед (`max_chat_id`, `title`, `is_active`).
 
 **Очередь доставки**
@@ -54,22 +66,56 @@ API-управляемый бот для MAX Messenger с поддержкой:
 
 ## Очередь и воркер
 
+Очередь доставки хранится в PostgreSQL (`delivery_queues`) — **реляционная очередь**; Celery только исполняет уже захваченные задачи.
+
 - `Celery Beat` периодически запускает `dispatch_due_delivery_queue_items`.
-- Диспетчер выбирает из БД задачи `pending` с `scheduled_at <= now`.
-- Для каждой задачи отправляется `send_delivery_queue_item`.
-- Worker обновляет статус задачи и пишет ошибку/время доставки.
+- Диспетчер **атомарно** забирает due-записи: `FOR UPDATE SKIP LOCKED`, `pending` → `queued`, затем `commit` (см. `DeliveryQueueRepository.claim_due_pending_for_dispatch`).
+- После commit для каждого захваченного `primary_key` ставится `send_delivery_queue_item`.
+- Worker отправляет в MAX API (текст + медиа) и обновляет статус (`sent` / `failed` / `retrying` при временных ошибках).
+- Retry: exponential backoff + `attachment.not.ready` (см. [`документация/RETRY_ОЧЕРЕДИ_ДОСТАВКИ.md`](../документация/RETRY_ОЧЕРЕДИ_ДОСТАВКИ.md)).
+
+При нескольких инстансах Beat параллельные диспетчеры **не дублируют** одни и те же ID: занятые строки пропускаются (`SKIP LOCKED`), уже переведённые в `queued` не попадают в выборку `pending`.
+
+Подробно: [`документация/ОЧЕРЕДЬ_ДОСТАВКИ_FOR_UPDATE_SKIP_LOCKED.md`](../документация/ОЧЕРЕДЬ_ДОСТАВКИ_FOR_UPDATE_SKIP_LOCKED.md).
 
 Файлы:
-- `app/worker/celery_app.py`
-- `app/worker/tasks.py`
 
-## Rate Limit API (SlowAPI)
+- `app/repositories/delivery_queue_repository.py` — захват очереди
+- `app/worker/celery_app.py`, `app/worker/tasks.py`
 
-Используется стратегия `Fixed Window` с Redis backend.
+## Безопасность и лимиты
 
-Настройки:
-- `API_RATE_LIMIT_READ` (по умолчанию `120/minute`)
-- `API_RATE_LIMIT_WRITE` (по умолчанию `30/minute`)
+### JWT (`app/core/jwt_token_service.py`)
+
+- Выпуск и проверка через **PyJWT** (не самописная криптография).
+- Проверяются `exp`, `iat`, `nbf`, `iss`, `aud`, подпись; `JWT_LEEWAY_SECONDS` допускает небольшой рассинхрон часов («токен из будущего» без leeway отклоняется).
+- Каждый токен содержит уникальный `jti` (UUID).
+
+### Отзыв токенов (`app/core/token_revocation_store.py`)
+
+- При logout: `jti` записывается в Redis (`jwt:revoked:{jti}`) с TTL = оставшееся время жизни токена.
+- `require_access_token` (`app/api/dependencies/auth.py`) после decode проверяет denylist.
+
+### Brute-force на пароль (`app/core/password_attempt_guard.py`)
+
+Идентификатор цели — SHA-256 от `max_user_id` (после валидации initData). Статус пользователя в БД **не** меняется (нет DoS-блокировки аккаунта).
+
+| Механизм | Переменные |
+|----------|------------|
+| Счётчик ошибок в окне | `AUTH_PASSWORD_FAILURE_WINDOW_SECONDS` |
+| Экспоненциальная задержка между попытками | `AUTH_PASSWORD_BACKOFF_SECONDS` (например `1,5,30,300`) |
+| Lockout после N ошибок | `AUTH_PASSWORD_MAX_ATTEMPTS`, `AUTH_PASSWORD_LOCKOUT_SECONDS` |
+| Лимит по IP (SlowAPI) | `AUTH_PASSWORD_IP_RATE_LIMIT` |
+
+При блокировке: HTTP **429** и заголовок `Retry-After`. При успешном входе счётчики в Redis сбрасываются.
+
+### Rate Limit API (SlowAPI)
+
+Стратегия `Fixed Window`, storage — Redis. Ключ по IP (`get_remote_address`).
+
+- `API_RATE_LIMIT_READ` (по умолчанию `120/minute`) — GET.
+- `API_RATE_LIMIT_WRITE` (по умолчанию `30/minute`) — POST/PATCH/DELETE.
+- Дополнительно на `POST /auth/max/password` — `AUTH_PASSWORD_IP_RATE_LIMIT`.
 
 ## Long Polling
 
@@ -81,25 +127,18 @@ Long polling подключается флагом:
 
 ## Конфигурация
 
-Основные переменные окружения:
-- `MAX_TOKEN`
-- `MAX_API_BASE_URL`
-- `MAX_REQUEST_TIMEOUT`
-- `MAX_BROADCAST_RPS`
-- `MAX_LONG_POLLING_ENABLED`
-- `API_RATE_LIMIT_READ`
-- `API_RATE_LIMIT_WRITE`
-- `CELERY_QUEUE_POLL_INTERVAL_SEC`
-- `CELERY_DISPATCH_BATCH_SIZE`
-- `REDIS_URL`
-- `DATABASE_URL`
-- `AUTH_MAX_INIT_DATA_TTL_SECONDS`
-- `DEAN_ACCESS_PASSWORD_SHA256`
-- `JWT_SECRET`
-- `JWT_ACCESS_TOKEN_TTL_MINUTES`
-- `CORS_ALLOW_ORIGINS`
+Все переменные с пояснениями и примерами значений — в `.env.example`.
 
-См. полный пример в `.env.example`.
+Группы:
+
+- **MAX** — `MAX_TOKEN`, `MAX_API_BASE_URL`, `MAX_REQUEST_TIMEOUT`, `MAX_BROADCAST_RPS`, `MAX_LONG_POLLING_ENABLED`
+- **API / Celery** — `API_RATE_LIMIT_*`, `CELERY_*`, `STARTUP_BROADCAST_TEXT`, `CORS_ALLOW_ORIGINS`
+- **Инфраструктура** — `REDIS_URL`, `DATABASE_URL`, `LOG_LEVEL`
+- **Авторизация** — `AUTH_MAX_INIT_DATA_TTL_SECONDS`, `DEAN_ACCESS_PASSWORD_SHA256`
+- **JWT** — `JWT_SECRET`, `JWT_ACCESS_TOKEN_TTL_MINUTES`, `JWT_ISSUER`, `JWT_AUDIENCE`, `JWT_LEEWAY_SECONDS`
+- **Пароль деканата (Redis)** — `AUTH_PASSWORD_*`
+- **Cookie** — `AUTH_COOKIE_NAME`, `AUTH_COOKIE_SECURE`, `AUTH_COOKIE_SAMESITE`, `AUTH_COOKIE_PATH`
+- **Медиа / доставка** — `MEDIA_*_MAX_BYTES`, `DELIVERY_ATTACHMENT_*`, `DELIVERY_MAX_RETRIES`, `MEDIA_MAX_ATTACHMENT_TOKEN_CACHE_TTL`
 
 ## Фронтенд (мини-приложение)
 
@@ -151,10 +190,20 @@ docker compose up --build
 - `bot-beat` — Celery beat;
 - `redis`, `postgres`.
 
+## Продакшен (краткий чеклист)
+
+- `alembic upgrade head` после деплоя (в compose — сервис `migrate`).
+- `AUTH_COOKIE_SECURE=true`, HTTPS, `JWT_SECRET` / `DEAN_PASSWORD_HASH` только из секретов окружения.
+- `CORS_ORIGINS` — только домены mini app.
+- Volume `storage/uploads` смонтирован и доступен worker и API.
+- Сверка замечаний ревью: [`документация/СВЕРКА_ЗАМЕЧАНИЙ_РЕВЬЮ.md`](../документация/СВЕРКА_ЗАМЕЧАНИЙ_РЕВЬЮ.md).
+
 ## Тесты
 
 ```powershell
 poetry run pytest -q
 ```
+
+Каталоги: `tests/` (интеграционные и сервисные сценарии), `app/api/services/test_*.py` (JWT и guard пароля).
 
 На Windows с **pyenv-win** нужна выбранная версия Python (в репозитории есть `.python-version` для Poetry), иначе `poetry run` может падать на shim `python.BAT`.

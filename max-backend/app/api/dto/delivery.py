@@ -1,6 +1,6 @@
-from datetime import datetime
+from datetime import datetime, timezone
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 class DeliveryCreateRequestDTO(BaseModel):
@@ -16,8 +16,18 @@ class DeliveryCreateRequestDTO(BaseModel):
 
     # message_primary_key: ID уже созданной Message, которую нужно отправить.
     message_primary_key: int = Field(gt=0)
-    # chat_ids: список внешних MAX chat id, куда пойдет эта Message.
-    chat_ids: list[int] = Field(min_length=1)
+    # chat_ids: внешние MAX chat id (часто отрицательные), без дублей и без 0.
+    chat_ids: list[int] = Field(min_length=1, max_length=100)
+
+    @field_validator("chat_ids")
+    @classmethod
+    def validate_chat_ids(cls, value: list[int]) -> list[int]:
+        if len(value) != len(set(value)):
+            raise ValueError("chat_ids must not contain duplicates")
+        for chat_id in value:
+            if chat_id == 0:
+                raise ValueError("each chat_id must be a non-zero integer")
+        return value
     # source: источник постановки (api/manual/integration), пишется в логи.
     source: str = Field(default="api", max_length=32)
     # scheduled_at: время плановой отправки; для /send-now не требуется.
@@ -51,6 +61,8 @@ class DeliveryQueueItemDTO(BaseModel):
     chat_primary_key: int
     # max_chat_id: внешний ID чата в MAX, именно он уходит во внешний API.
     max_chat_id: int
+    # chat_title: подпись беседы в каталоге (для UI).
+    chat_title: str | None = None
     # text: текст Message для удобной диагностики в API-ответе.
     text: str
     # scheduled_at/delivered_at: план/факт времени отправки.

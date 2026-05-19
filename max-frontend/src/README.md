@@ -1,0 +1,39 @@
+# Исходники фронтенда (MAX Broadcast Mini App)
+
+Краткая карта для разработчика, который впервые открывает проект.
+
+## Слои
+
+```
+main.tsx          → точка входа, тема, RouterProvider
+routes.tsx        → маршруты + AuthProvider + RequireAuth
+App.tsx           → шапка, навигация, Outlet страниц
+pages/*           → экраны (UI + локальный state + вызов api/*)
+api/*             → тонкие обёртки над REST (axios)
+auth/*            → сессия (cookie), MAX WebApp SDK
+lib/*             → валидация, ошибки API, медиа, подписи
+components/*      → переиспользуемые блоки UI
+theme/*           → светлая/тёмная тема (единственное использование localStorage)
+```
+
+## Авторизация (важно)
+
+1. JWT **не** хранится в `localStorage` — только **HttpOnly cookie** (`withCredentials: true` в `api/client.ts`).
+2. После `POST /auth/max/init` или `/password` сервер выставляет cookie; фронт вызывает `GET /auth/max/me` и кладёт результат в `AuthContext`.
+3. При **401** (и части **403** про токен) interceptor вызывает `logout` + редирект на `/auth` (`sessionErrors.ts`).
+4. `AuthPage` читает `window.WebApp.initData` из MAX SDK (`maxWebApp.ts`).
+
+## Поток данных: сообщение с вложениями
+
+1. Пользователь выбирает файлы в `MediaAttachmentPicker` → в state только `File` (ещё не на сервере).
+2. По «Создать» / «Сохранить» → `resolveMediaAssetIds()` → для каждого нового файла `POST /media/upload` → массив `media_asset_ids`.
+3. `POST /messages` или `PATCH /messages/{id}` с текстом и id вложений.
+4. Рассылка: `DeliveriesPage` → `sendNow` / `scheduleDelivery` с `message_primary_key` и `chat_ids` (внешние `max_chat_id`).
+
+## Согласование с бэкендом
+
+Правила в `lib/validation.ts` и `lib/mediaLimits.ts` должны совпадать с Pydantic и `media_validation.py` на API.
+
+## Переменные окружения
+
+- `VITE_API_BASE_URL` — базовый URL API (в dev часто `/api` через proxy Vite).

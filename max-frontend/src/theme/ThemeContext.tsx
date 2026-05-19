@@ -1,3 +1,8 @@
+/**
+ * Переключатель светлой/тёмной темы.
+ *
+ * Единственное осознанное использование localStorage в приложении — ключ темы (не секреты).
+ */
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from "react";
 
 import { applyThemeToDocument, getStoredTheme, persistTheme, type ThemeMode } from "@/theme/themeStorage";

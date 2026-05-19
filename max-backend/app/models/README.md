@@ -23,8 +23,9 @@
   - `is_active` — можно ли отправлять в чат.
 
 ### `DeliveryQueue`
-- Очередь плановой/немедленной доставки.
+- Очередь плановой/немедленной доставки (реляционная очередь в PostgreSQL).
 - Ключевые поля: `message_primary_key`, `chat_primary_key`, `scheduled_at`, `status`, `attempts`.
+- Диспетчер worker: `FOR UPDATE SKIP LOCKED`, переход `pending` → `queued` в одной транзакции.
 - Ограничение уникальности: `(message_primary_key, chat_primary_key)`.
 - Это гарантирует, что одна и та же Message не дублится в один и тот же чат.
 

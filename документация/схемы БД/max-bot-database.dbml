@@ -1,6 +1,7 @@
 // MAX Broadcast Bot — физическая схема (PostgreSQL)
 // Импорт: https://dbdiagram.io — Import → DBML
-// Соответствует ORM: max-bot/app/models/*
+// Соответствует ORM: max-backend/app/models/*
+// Очередь: диспетчер worker захватывает due-строки (status=pending) через FOR UPDATE SKIP LOCKED → queued
 
 Table users {
   primary_key int [pk, increment, note: 'Суррогатный PK (Base)']
@@ -31,10 +32,22 @@ Table chats {
   }
 }
 
+Table media_assets {
+  primary_key int [pk, increment]
+  file_path varchar(512) [not null, unique, note: 'Относительный путь в storage/uploads']
+  original_filename varchar(255) [not null]
+  mime_type varchar(127) [not null]
+  file_size_bytes bigint [not null]
+  max_upload_type varchar(16) [not null, note: 'image|video|audio|file для MAX /uploads']
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
 Table messages {
   primary_key int [pk, increment]
   author_primary_key int [null, ref: > users.primary_key, note: 'Кто создал; NULL — системное']
-  text varchar(4000) [not null, note: 'Текст рассылки']
+  text varchar(4000) [not null, note: 'Текст; может быть пустым при медиа']
+  media_asset_id int [null, ref: > media_assets.primary_key]
   created_at timestamptz [not null]
   updated_at timestamptz [not null]
 
@@ -49,7 +62,7 @@ Table delivery_queues {
   chat_primary_key int [not null, ref: > chats.primary_key]
   scheduled_at timestamptz [not null, note: 'Когда можно забирать в работу']
   delivered_at timestamptz [null, note: 'Успешная отправка']
-  status varchar(32) [not null, default: 'pending', note: 'pending/queued/…']
+  status varchar(32) [not null, default: 'pending', note: 'pending→queued→processing→sent|failed|retrying; cancelled из API']
   attempts int [not null, default: 0]
   last_error varchar(1000) [null]
   created_at timestamptz [not null]

@@ -8,7 +8,10 @@ from app.core.config import get_settings
 
 settings = get_settings()
 
-# limiter: глобальный SlowAPI Limiter, хранит окна лимитов в Redis.
+# Глобальный SlowAPI: ключ = IP клиента (get_remote_address), окна в Redis.
+# Это не заменяет лимит по пользователю на /auth/max/password — там отдельно
+# PasswordAttemptGuard (max_user_id + backoff + lockout). IP-лимит лишь срезает
+# массовый flood с одного адреса; перебор пароля по разным IP закрывается guard.
 limiter = Limiter(
     key_func=get_remote_address,
     storage_uri=settings.redis_url,

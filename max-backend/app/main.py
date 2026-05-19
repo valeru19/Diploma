@@ -9,6 +9,7 @@ from app.api.routers.broadcast_router import router as broadcast_router
 from app.api.routers.chat_router import router as chat_router
 from app.api.routers.delivery_router import router as delivery_router
 from app.api.routers.health_router import router as health_router
+from app.api.routers.media_router import router as media_router
 from app.api.routers.message_router import router as message_router
 from app.core.config import get_settings
 from app.core.container import create_container
@@ -34,4 +35,5 @@ app.include_router(broadcast_router, dependencies=[Depends(require_access_token)
 app.include_router(delivery_router, dependencies=[Depends(require_access_token)])
 app.include_router(chat_router, dependencies=[Depends(require_access_token)])
 app.include_router(message_router, dependencies=[Depends(require_access_token)])
+app.include_router(media_router, dependencies=[Depends(require_access_token)])
 app.include_router(health_router)

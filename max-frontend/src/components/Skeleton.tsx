@@ -1,3 +1,7 @@
+/**
+ * Плейсхолдеры загрузки (shimmer), пока ждём ответ API.
+ * Используются на MessagesPage, ChatsPage, DeliveriesPage вместо пустой таблицы.
+ */
 type SkeletonLineWidth = "full" | "chat-title" | "chat-sub" | "table-a" | "table-b" | "table-c";
 
 const WIDTH_CLASS: Record<SkeletonLineWidth, string> = {

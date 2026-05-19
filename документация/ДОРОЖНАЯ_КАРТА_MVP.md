@@ -1,28 +1,38 @@
 # Дорожная карта разработки MVP
 
-Документ отражает фактическое состояние текущего репозитория. В коде реализован минимальный runtime стартовой рассылки, а не полный командный бот с FSM и обработкой updates.
+Документ отражает состояние монорепозитория **`max-backend/`** + **`max-frontend/`** + **`документация/`**. Устаревший каталог `max-bot/` не используется.
 
 ## Реализовано
 
-- `MVP-00` ✅ — Создан Python-каркас `max-bot`, Dockerfile и `docker-compose.yml`.
-- `MVP-01` ✅ — Поднят FastAPI/Uvicorn runtime с endpoint `/health`.
-- `MVP-02` ✅ — Добавлен DI-контейнер Dishka для сборки настроек, MAX API client, PostgreSQL, Redis client, rate limiter, repository и сервиса.
-- `MVP-03` ✅ — Реализован стартовый сценарий: при запуске приложение получает список чатов через MAX API и отправляет в каждый стартовое сообщение.
-- `MVP-04` ✅ — Добавлен PostgreSQL-журнал попыток отправки (`broadcast_logs`) через SQLAlchemy async.
-- `MVP-05` ✅ — Добавлены базовые структурированные логи, rate limiter и юнит-тест стартовой рассылки.
-- `MVP-06` ✅ — Проект переведен на Poetry: `pyproject.toml`, `poetry.lock`, установка зависимостей в Docker через `poetry install`.
-- `MVP-07` ✅ — Код разнесен по слоям `core`, `api`, `models`, `repositories`; добавлены ORM `Base`, repository interface/base repository и подключенный broadcast router.
+- **MVP-00** ✅ — Python-каркас, Docker, `docker-compose`.
+- **MVP-01** ✅ — FastAPI, `/health`.
+- **MVP-02** ✅ — Dishka DI.
+- **MVP-03** ✅ — стартовая рассылка через MAX API.
+- **MVP-04** ✅ — `BroadcastLog`, PostgreSQL.
+- **MVP-05** ✅ — structlog, `SimpleRateLimiter`, тесты стартовой рассылки.
+- **MVP-06** ✅ — Poetry.
+- **MVP-07** ✅ — слои `core` / `api` / `models` / `repositories`.
+- **MVP-08** ✅ — Alembic (`alembic/versions/`), миграции вместо единственного runtime-DDL (в `main.py` может оставаться dev-совместимость).
+- **MVP-09** ✅ — доменная модель очереди: `Message`, `Chat`, `DeliveryQueue`, CRUD API.
+- **MVP-10** ✅ — Celery + Redis worker/beat.
+- **MVP-11** ✅ — SlowAPI (read/write лимиты по IP).
+- **MVP-12** ✅ — авторизация mini app: `initData`, пароль деканата, пользователь в БД.
+- **MVP-13** ✅ — фронтенд mini app (`max-frontend`): сообщения, беседы, очередь доставки.
+- **MVP-14** ✅ — JWT (PyJWT): `iss`/`aud`/`iat`/`nbf`/`exp`/`jti`, leeway, denylist в Redis, `POST /auth/max/logout`.
+- **MVP-15** ✅ — защита `POST /auth/max/password`: `PasswordAttemptGuard` (backoff + lockout по `max_user_id`) + IP-лимит SlowAPI.
 
 ## Следующие этапы
 
-- `MVP-08` ⏳ — Добавить Alembic-миграции вместо runtime `ALTER TABLE`.
-- `MVP-09` ⏳ — Добавить retry/backoff для временных ошибок MAX API.
-- `MVP-10` ⏳ — Решить, нужен ли Redis в ближайшей функциональности; если нет, убрать его из runtime и DI.
-- `MVP-11` ⏳ — Спроектировать и реализовать обработку входящих команд только после утверждения режима интеграции: webhook или long polling.
-- `MVP-12` ⏳ — Расширить тесты на ошибки MAX API, пустой список чатов, запись в repository и HTTP endpoint `/broadcast/startup`.
+- **MVP-16** ⏳ — HttpOnly cookies, отказ от хранения JWT в `localStorage`; logout на фронте.
+- **MVP-17** ✅ — атомарный dispatch очереди (`FOR UPDATE SKIP LOCKED`, `claim_due_pending_for_dispatch`).
+- **MVP-17b** ✅ — retry/backoff + jitter в Celery; статус `retrying`; reaper для зависших `queued` — ⏳.
+- **MVP-18** ✅ — медиа: `MediaAsset`, `POST /media/upload`, local storage, MAX multipart, `Message.media_asset_id`.
+- **MVP-19** ⏳ — расширение тестов API/auth и E2E сценариев mini app.
+- **MVP-20** ⏳ — синхронизация PlantUML C4-диаграмм с именами `max-backend` и компонентами security.
 
 ## Контрольные точки
 
-- Контрольная точка A: приложение стабильно стартует в Docker и отвечает на `/health`.
-- Контрольная точка B: стартовая рассылка выполняется по чатам из MAX API и сохраняет результат в PostgreSQL.
-- Контрольная точка C: поведение покрыто тестами и готово к расширению до интерактивного бота.
+- **A** — стабильный Docker-старт, `/health` OK.
+- **B** — очередь доставки: постановка через API → отправка worker → статусы в БД.
+- **C** — безопасный вход: валидный JWT, отзыв при logout, блокировка перебора пароля.
+- **D** — mini app: полный цикл «сообщение → беседы → отправка / расписание» без обхода авторизации.

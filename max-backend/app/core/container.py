@@ -9,6 +9,9 @@ from app.bot.client import MaxApiClient
 from app.core.config import Settings
 from app.core.database import get_session
 from app.core.db_helper import db_helper
+from app.core.jwt_token_service import JwtTokenService
+from app.core.password_attempt_guard import PasswordAttemptGuard
+from app.core.token_revocation_store import TokenRevocationStore
 from app.api.services.auth_service import AuthService
 from app.api.services.broadcast_service import BroadcastService
 from app.api.services.chat_service import ChatService
@@ -17,7 +20,10 @@ from app.api.services.message_service import MessageService
 from app.repositories.broadcast_repository import BroadcastRepository
 from app.repositories.chat_repository import ChatRepository
 from app.repositories.delivery_queue_repository import DeliveryQueueRepository
+from app.repositories.media_asset_repository import MediaAssetRepository
+from app.repositories.message_media_link_repository import MessageMediaLinkRepository
 from app.repositories.message_repository import MessageRepository
+from app.api.services.media_service import MediaService
 from app.repositories.user_repository import UserRepository
 from app.utils.rate_limiter import SimpleRateLimiter
 
@@ -36,7 +42,7 @@ class AppProvider(Provider):
     def provide_settings(self) -> Settings:
         """Возвращает Settings (тип: pydantic BaseSettings) в Scope.APP."""
 
-        return Settings()
+        return Settings()  # pyright: ignore[reportCallIssue]
 
     @provide(scope=Scope.APP)
     def provide_engine(self) -> AsyncEngine:
@@ -72,6 +78,14 @@ class AppProvider(Provider):
         return MessageRepository()
 
     @provide(scope=Scope.REQUEST)
+    def provide_message_media_link_repository(self) -> MessageMediaLinkRepository:
+        return MessageMediaLinkRepository()
+
+    @provide(scope=Scope.REQUEST)
+    def provide_media_asset_repository(self) -> MediaAssetRepository:
+        return MediaAssetRepository()
+
+    @provide(scope=Scope.REQUEST)
     def provide_delivery_queue_repository(self) -> DeliveryQueueRepository:
         return DeliveryQueueRepository()
 
@@ -94,6 +108,24 @@ class AppProvider(Provider):
         """Ограничитель RPS для исходящих вызовов MAX API."""
 
         return SimpleRateLimiter(settings.max_broadcast_rps)
+
+    @provide(scope=Scope.APP)
+    def provide_jwt_token_service(self, settings: Settings) -> JwtTokenService:
+        """Выпуск и проверка access JWT (PyJWT, iss/aud/iat/nbf/exp, jti)."""
+
+        return JwtTokenService(settings)
+
+    @provide(scope=Scope.APP)
+    def provide_token_revocation_store(self, redis: Redis) -> TokenRevocationStore:
+        """Redis denylist отозванных jti."""
+
+        return TokenRevocationStore(redis)
+
+    @provide(scope=Scope.APP)
+    def provide_password_attempt_guard(self, redis: Redis, settings: Settings) -> PasswordAttemptGuard:
+        """Лимиты попыток пароля деканата (Redis, без блокировки в БД)."""
+
+        return PasswordAttemptGuard(redis=redis, settings=settings)
 
     @provide(scope=Scope.REQUEST)
     def provide_broadcast_service(
@@ -119,6 +151,7 @@ class AppProvider(Provider):
         chat_repository: ChatRepository,
         message_repository: MessageRepository,
         delivery_queue_repository: DeliveryQueueRepository,
+        settings: Settings,
     ) -> DeliveryService:
         """Собирает DeliveryService для API-операций очереди доставки."""
         return DeliveryService(
@@ -126,6 +159,7 @@ class AppProvider(Provider):
             chat_repository=chat_repository,
             message_repository=message_repository,
             delivery_queue_repository=delivery_queue_repository,
+            settings=settings,
         )
 
     @provide(scope=Scope.REQUEST)
@@ -133,11 +167,13 @@ class AppProvider(Provider):
         self,
         session: AsyncSession,
         chat_repository: ChatRepository,
+        delivery_queue_repository: DeliveryQueueRepository,
         max_client: MaxApiClient,
     ) -> ChatService:
         return ChatService(
             session=session,
             chat_repository=chat_repository,
+            delivery_queue_repository=delivery_queue_repository,
             max_client=max_client,
         )
 
@@ -146,14 +182,35 @@ class AppProvider(Provider):
         self,
         session: AsyncSession,
         message_repository: MessageRepository,
+        message_media_link_repository: MessageMediaLinkRepository,
         user_repository: UserRepository,
         delivery_queue_repository: DeliveryQueueRepository,
+        broadcast_repository: BroadcastRepository,
+        media_asset_repository: MediaAssetRepository,
+        settings: Settings,
     ) -> MessageService:
         return MessageService(
             session=session,
             message_repository=message_repository,
+            message_media_link_repository=message_media_link_repository,
             user_repository=user_repository,
             delivery_queue_repository=delivery_queue_repository,
+            broadcast_repository=broadcast_repository,
+            media_asset_repository=media_asset_repository,
+            settings=settings,
+        )
+
+    @provide(scope=Scope.REQUEST)
+    def provide_media_service(
+        self,
+        session: AsyncSession,
+        settings: Settings,
+        media_asset_repository: MediaAssetRepository,
+    ) -> MediaService:
+        return MediaService(
+            session=session,
+            settings=settings,
+            media_repository=media_asset_repository,
         )
 
     @provide(scope=Scope.REQUEST)
@@ -162,11 +219,17 @@ class AppProvider(Provider):
         session: AsyncSession,
         user_repository: UserRepository,
         settings: Settings,
+        jwt_token_service: JwtTokenService,
+        token_revocation_store: TokenRevocationStore,
+        password_attempt_guard: PasswordAttemptGuard,
     ) -> AuthService:
         return AuthService(
             session=session,
             user_repository=user_repository,
             settings=settings,
+            jwt_token_service=jwt_token_service,
+            token_revocation_store=token_revocation_store,
+            password_attempt_guard=password_attempt_guard,
         )
 
 

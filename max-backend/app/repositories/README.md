@@ -17,7 +17,7 @@
 - `BroadcastRepository` — таблица `broadcast_logs`.
 - `ChatRepository` — таблица `chats`.
 - `MessageRepository` — таблица `messages`.
-- `DeliveryQueueRepository` — таблица `delivery_queues`.
+- `DeliveryQueueRepository` — таблица `delivery_queues`; метод `claim_due_pending_for_dispatch` (диспетчер worker, `FOR UPDATE SKIP LOCKED`).
 - `UserRepository` — таблица `users`.
 
 ## Типовые операции

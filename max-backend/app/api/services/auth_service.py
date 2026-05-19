@@ -2,14 +2,16 @@ from datetime import UTC, datetime
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.dto.auth import AuthTokenDTO, MaxInitAuthResponseDTO
+from app.api.dto.auth import AuthSessionDTO, MaxInitAuthResponseDTO
 from app.core.config import Settings
+from app.core.jwt_token_service import IssuedAccessToken, JwtTokenError, JwtTokenService
 from app.core.security import (
     MaxInitDataValidationError,
-    issue_access_token,
     validate_max_init_data,
     verify_dean_password,
 )
+from app.core.password_attempt_guard import PasswordAttemptBlockedError, PasswordAttemptGuard
+from app.core.token_revocation_store import TokenRevocationStore
 from app.models.user import User
 from app.repositories.user_repository import UserRepository
 
@@ -22,46 +24,105 @@ class InvalidDeanPasswordException(Exception):
     """Введен неверный пароль деканата."""
 
 
+class PasswordAttemptBlockedException(Exception):
+    """Слишком много неудачных попыток: активен lockout или backoff в Redis."""
+
+    def __init__(self, *, retry_after_seconds: int, reason: str) -> None:
+        self.retry_after_seconds = retry_after_seconds
+        self.reason = reason
+        super().__init__(reason)
+
+
 class AuthService:
     def __init__(
         self,
         session: AsyncSession,
         user_repository: UserRepository,
         settings: Settings,
+        jwt_token_service: JwtTokenService,
+        token_revocation_store: TokenRevocationStore,
+        password_attempt_guard: PasswordAttemptGuard,
     ) -> None:
         self._session = session
         self._user_repository = user_repository
         self._settings = settings
+        self._jwt = jwt_token_service
+        self._revocation = token_revocation_store
+        self._password_guard = password_attempt_guard
 
-    async def authenticate_init_data(self, init_data: str) -> MaxInitAuthResponseDTO:
+    async def authenticate_init_data(self, init_data: str) -> tuple[MaxInitAuthResponseDTO, IssuedAccessToken | None]:
         user = await self._upsert_user_from_init_data(init_data)
         if not user.password_verified:
-            return MaxInitAuthResponseDTO(password_required=True, token=None)
+            return MaxInitAuthResponseDTO(password_required=True, authenticated=False), None
 
-        user = await self._user_repository.update(
+        updated_user = await self._user_repository.update(
             self._session,
             user.primary_key,
             last_login_at=datetime.now(UTC),
         )
-        return MaxInitAuthResponseDTO(
-            password_required=False,
-            token=self._build_token(user),
+        if updated_user is None:
+            raise RuntimeError("User not found after last_login update")
+        return (
+            MaxInitAuthResponseDTO(password_required=False, authenticated=True),
+            self._issue_token(updated_user),
         )
 
-    async def authenticate_with_password(self, init_data: str, password: str) -> AuthTokenDTO:
+    async def authenticate_with_password(self, init_data: str, password: str) -> IssuedAccessToken:
         user = await self._upsert_user_from_init_data(init_data)
+        identity = PasswordAttemptGuard.identity_from_max_user_id(user.max_user_id)
+
+        try:
+            await self._password_guard.assert_can_attempt(identity)
+        except PasswordAttemptBlockedError as exc:
+            raise PasswordAttemptBlockedException(
+                retry_after_seconds=exc.retry_after_seconds,
+                reason=exc.reason,
+            ) from exc
+
         if not verify_dean_password(password, self._settings):
+            await self._password_guard.record_failure(identity)
             raise InvalidDeanPasswordException()
 
+        await self._password_guard.record_success(identity)
+
         now = datetime.now(UTC)
-        user = await self._user_repository.update(
+        updated_user = await self._user_repository.update(
             self._session,
             user.primary_key,
             password_verified=True,
             password_verified_at=user.password_verified_at or now,
             last_login_at=now,
         )
-        return self._build_token(user)
+        if updated_user is None:
+            raise RuntimeError("User not found after password verification update")
+        return self._issue_token(updated_user)
+
+    def session_from_payload(self, payload: dict) -> AuthSessionDTO:
+        max_user_id = int(payload["max_user_id"])
+        return AuthSessionDTO(
+            authenticated=True,
+            user_primary_key=int(payload["sub"]),
+            max_user_id=max_user_id,
+            is_admin=self._settings.is_admin_max_user_id(max_user_id),
+        )
+
+    async def revoke_access_token(self, access_token: str) -> None:
+        """
+        Отзывает текущий access-токен: jti попадает в Redis denylist до exp.
+
+        Вызывается при logout; невалидный токен игнорируется (идемпотентный logout).
+        """
+        try:
+            payload = self._jwt.decode_access_token(access_token)
+        except JwtTokenError:
+            return
+
+        jti = payload.get("jti")
+        exp = payload.get("exp")
+        if not isinstance(jti, str) or not isinstance(exp, int):
+            return
+
+        await self._revocation.revoke(jti, exp)
 
     async def _upsert_user_from_init_data(self, init_data: str) -> User:
         try:
@@ -91,17 +152,18 @@ class AuthService:
                 password_verified=False,
             )
 
-        return await self._user_repository.update(
+        updated_user = await self._user_repository.update(
             self._session,
             user.primary_key,
             username=username,
             display_name=display_name,
         )
+        if updated_user is None:
+            raise RuntimeError("User not found during profile sync")
+        return updated_user
 
-    def _build_token(self, user: User) -> AuthTokenDTO:
-        access_token = issue_access_token(
+    def _issue_token(self, user: User) -> IssuedAccessToken:
+        return self._jwt.issue_access_token(
             user_primary_key=user.primary_key,
             max_user_id=user.max_user_id,
-            settings=self._settings,
         )
-        return AuthTokenDTO(access_token=access_token)

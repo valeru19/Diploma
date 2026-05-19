@@ -1,3 +1,4 @@
+/** Кнопка в шапке: переключение light/dark через ThemeContext. */
 import { useTheme } from "@/theme/ThemeContext";
 
 function IconSun() {

@@ -4,16 +4,22 @@
 import { Navigate, createBrowserRouter } from "react-router-dom";
 
 import App from "@/App";
+import { AuthProvider } from "@/auth/AuthContext";
 import { RequireAuth } from "@/auth/RequireAuth";
 import { AuthPage } from "@/pages/AuthPage";
 import { ChatsPage } from "@/pages/ChatsPage";
 import { DeliveriesPage } from "@/pages/DeliveriesPage";
+import { DeliveryHistoryPage } from "@/pages/DeliveryHistoryPage";
 import { MessagesPage } from "@/pages/MessagesPage";
 
 export const router = createBrowserRouter([
   {
     path: "/",
-    element: <App />,
+    element: (
+      <AuthProvider>
+        <App />
+      </AuthProvider>
+    ),
     children: [
       { index: true, element: <Navigate to="/messages" replace /> },
       { path: "auth", element: <AuthPage /> },
@@ -38,6 +44,14 @@ export const router = createBrowserRouter([
         element: (
           <RequireAuth>
             <DeliveriesPage />
+          </RequireAuth>
+        ),
+      },
+      {
+        path: "deliveries/history",
+        element: (
+          <RequireAuth>
+            <DeliveryHistoryPage />
           </RequireAuth>
         ),
       },
