@@ -1,3 +1,15 @@
+"""
+Точка входа FastAPI (MAX Broadcast Bot).
+
+Сборка приложения:
+- CORS с credentials для mini app (origin из CORS_ALLOW_ORIGINS).
+- SlowAPI (Redis) — лимиты по IP; отдельно PasswordAttemptGuard на пароль деканата.
+- Dishka DI — сервисы и репозитории в роутерах.
+- Авторизация: публичные /auth/max/* и /health*; остальные роутеры — Depends(require_access_token).
+
+Продакшен: см. .env.example (AUTH_COOKIE_SECURE, STARTUP_BROADCAST_ENABLED=false, AUTH_SESSION_PROBE_ENABLED=false).
+"""
+
 from dishka.integrations.fastapi import setup_dishka
 from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware

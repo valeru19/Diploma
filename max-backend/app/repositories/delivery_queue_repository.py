@@ -1,3 +1,10 @@
+"""
+Очередь доставки в PostgreSQL.
+
+claim_due_pending_for_dispatch — атомарный захват due-задач (FOR UPDATE SKIP LOCKED)
+для безопасной работы нескольких beat/worker без двойной отправки.
+"""
+
 from datetime import datetime
 from typing import Literal
 

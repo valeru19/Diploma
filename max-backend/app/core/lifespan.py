@@ -26,10 +26,14 @@ def build_lifespan(container):
         if settings.max_long_polling_enabled:
             polling_task = asyncio.create_task(run_long_polling(settings.max_token))
 
-        async with container() as request_container:
-            service = await request_container.get(BroadcastService)
-            result = await service.broadcast_startup_message(text=settings.startup_broadcast_text)
-            logger.info("startup_broadcast_completed", sent=result.sent, failed=result.failed)
+        # В prod обычно STARTUP_BROADCAST_ENABLED=false — иначе каждый деплой шлёт текст во все чаты.
+        if settings.startup_broadcast_enabled:
+            async with container() as request_container:
+                service = await request_container.get(BroadcastService)
+                result = await service.broadcast_startup_message(text=settings.startup_broadcast_text)
+                logger.info("startup_broadcast_completed", sent=result.sent, failed=result.failed)
+        else:
+            logger.info("startup_broadcast_skipped", reason="STARTUP_BROADCAST_ENABLED=false")
 
         yield
 

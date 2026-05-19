@@ -1,3 +1,5 @@
+"""Глобальный SlowAPI: лимиты запросов по IP через Redis (отдельно от PasswordAttemptGuard)."""
+
 from fastapi import FastAPI
 from slowapi import Limiter
 from slowapi.errors import RateLimitExceeded

@@ -1,8 +1,20 @@
+/**
+ * Vite dev-сервер и прокси /api → FastAPI.
+ *
+ * Продакшен: этот proxy не используется — nginx/ingress должен:
+ * - проксировать /api на бэкенд;
+ * - пробрасывать Set-Cookie (Path=/api, Secure, SameSite=None при HTTPS);
+ * - передавать X-Forwarded-Proto / Origin (как xfwd ниже).
+ */
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import path from "node:path";
 import type { IncomingMessage } from "node:http";
 
+/**
+ * Браузер на localhost не принимает cookie с Domain бэкенда;
+ * ngrok HTTPS требует Secure + SameSite=None вместо Lax.
+ */
 function normalizeSetCookieHeader(
   raw: string | string[] | undefined,
   clientReq: IncomingMessage,

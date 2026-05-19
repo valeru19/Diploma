@@ -60,7 +60,8 @@ API-управляемый бот для MAX Messenger с поддержкой:
 **Прочее**
 
 - `POST /broadcast/startup` — ручной запуск стартовой рассылки по чатам из MAX API.
-- `GET /health` — health-check.
+- `GET /health` — liveness (процесс жив).
+- `GET /health/ready` — readiness (PostgreSQL + Redis); при сбое — HTTP 503.
 
 Все API-эндпоинты, кроме `/auth/max/*` и `/health`, требуют `Authorization: Bearer <access_token>`.
 
@@ -193,9 +194,13 @@ docker compose up --build
 ## Продакшен (краткий чеклист)
 
 - `alembic upgrade head` после деплоя (в compose — сервис `migrate`).
-- `AUTH_COOKIE_SECURE=true`, HTTPS, `JWT_SECRET` / `DEAN_PASSWORD_HASH` только из секретов окружения.
-- `CORS_ORIGINS` — только домены mini app.
+- Мониторинг: `GET /health/ready` (БД + Redis); в Docker — healthcheck `bot-app` в `docker-compose.yml`.
+- `AUTH_COOKIE_SECURE=true`, HTTPS, `JWT_SECRET` и `DEAN_ACCESS_PASSWORD_SHA256` только из секретов (не из git).
+- `CORS_ALLOW_ORIGINS` — только домены mini app (через запятую).
+- `STARTUP_BROADCAST_ENABLED=false` — не слать сообщение во все чаты при каждом рестарте.
+- `AUTH_SESSION_PROBE_ENABLED=false` — отключить диагностический `/auth/max/session-probe`.
 - Volume `storage/uploads` смонтирован и доступен worker и API.
+- Не публиковать порты `5432`/`6379` наружу; сменить пароль PostgreSQL в prod.
 - Сверка замечаний ревью: [`документация/СВЕРКА_ЗАМЕЧАНИЙ_РЕВЬЮ.md`](../документация/СВЕРКА_ЗАМЕЧАНИЙ_РЕВЬЮ.md).
 
 ## Тесты

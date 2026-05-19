@@ -35,6 +35,16 @@ class Settings(BaseSettings):
         default="Бот запущен и готов к работе.",
         alias="STARTUP_BROADCAST_TEXT",
     )
+    startup_broadcast_enabled: bool = Field(
+        default=True,
+        alias="STARTUP_BROADCAST_ENABLED",
+        description="false в prod — не слать сообщение во все чаты при каждом рестарте API.",
+    )
+    auth_session_probe_enabled: bool = Field(
+        default=False,
+        alias="AUTH_SESSION_PROBE_ENABLED",
+        description="true только для отладки cookie/ngrok; в prod держать false.",
+    )
     redis_url: str = Field(default="redis://localhost:6379/0", alias="REDIS_URL")
     database_url: str = Field(default="postgresql+asyncpg://maxbot:maxbot@localhost:5432/maxbot", alias="DATABASE_URL")
     auth_max_init_data_ttl_seconds: int = Field(default=3600, alias="AUTH_MAX_INIT_DATA_TTL_SECONDS")

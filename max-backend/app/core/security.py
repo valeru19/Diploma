@@ -1,3 +1,10 @@
+"""
+Проверка подлинности MAX Web App initData и пароля деканата.
+
+initData: алгоритм MAX — HMAC-SHA256 по отсортированным парам (кроме hash),
+секрет = HMAC("WebAppData", bot_token). См. документацию MAX для Web Apps.
+"""
+
 import hashlib
 import hmac
 import json
@@ -12,6 +19,7 @@ class MaxInitDataValidationError(Exception):
 
 
 def _parse_init_data_pairs(init_data: str) -> list[tuple[str, str]]:
+    """Разбор query-string initData в пары key/value (URL-decoded)."""
     pairs: list[tuple[str, str]] = []
     for raw_pair in init_data.split("&"):
         if "=" not in raw_pair:
@@ -77,5 +85,6 @@ def validate_max_init_data(init_data: str, settings: Settings) -> dict:
 
 
 def verify_dean_password(password: str, settings: Settings) -> bool:
+    """Сравнение SHA-256 пароля с DEAN_ACCESS_PASSWORD_SHA256 (constant-time)."""
     password_hash = hashlib.sha256(password.encode("utf-8")).hexdigest()
     return hmac.compare_digest(password_hash, settings.dean_access_password_sha256.lower())

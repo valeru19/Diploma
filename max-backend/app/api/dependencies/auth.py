@@ -19,6 +19,7 @@ def _extract_raw_token(
     credentials: HTTPAuthorizationCredentials | None,
     cookie_token: str | None,
 ) -> str | None:
+    """Cookie приоритетнее Bearer (mini app); Bearer — для отладки и интеграций."""
     if cookie_token:
         return cookie_token
     if credentials is not None and credentials.credentials:

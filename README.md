@@ -57,6 +57,29 @@ poetry install
 poetry run pytest -q
 ```
 
-## Git
+## Git (три отдельных репозитория)
 
-Ветка `master` может расходиться с историей «только backend в корне» на `origin`. Актуальный монорепозиторий выкладывайте в согласованную ветку (`monorepo-full` или после merge в `master`).
+Локальный каталог — **монорепо для разработки**. На GitLab код лежит в трёх репозиториях (не пушить корень монорепо в `max-backend`):
+
+| Remote | URL |
+|--------|-----|
+| `backend` | https://git.next-core.ru/project/bot-max-pstu/max-backend |
+| `frontend` | https://git.next-core.ru/project/bot-max-pstu/max-frontend |
+| `docs` | https://git.next-core.ru/project/kva/documentation |
+
+Публикация после изменений (из корня монорепо):
+
+```powershell
+git subtree split -P max-backend -b split/backend
+git subtree split -P max-frontend -b split/frontend
+# документация: скопировать каталог «документация» в клон documentation.git и commit
+
+cd .worktrees/backend-publish   # или свой клон max-backend
+git fetch backend
+git checkout -B release backend/master
+git read-tree -u --reset split/backend
+git commit -m "sync from monorepo"
+git push backend release:master
+```
+
+Аналогично для фронта (`split/frontend` → `max-frontend`). Для `документация/` удобнее клон `documentation.git` и копирование файлов (из‑за кириллицы в пути `git subtree` на Windows может падать).

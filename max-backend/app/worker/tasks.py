@@ -1,3 +1,14 @@
+"""
+Celery-задачи доставки сообщений в MAX.
+
+Жизненный цикл delivery_queues.status:
+  pending → (beat) claim → queued → processing → sent | failed
+                              ↘ retrying → (Celery retry) → sent | failed
+
+Beat: dispatch_due_delivery_queue_items — FOR UPDATE SKIP LOCKED, затем send_delivery_queue_item.delay.
+Worker: upload медиа, группировка (media_delivery), POST /messages, retry при attachment.not.ready.
+"""
+
 import asyncio
 import random
 from datetime import datetime, timezone

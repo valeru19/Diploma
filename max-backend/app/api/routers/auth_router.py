@@ -1,3 +1,10 @@
+"""
+Роуты авторизации MAX mini app.
+
+Поток: initData (HMAC) → при необходимости пароль деканата → HttpOnly cookie с JWT.
+Logout отзывает jti в Redis и очищает cookie.
+"""
+
 from typing import Annotated
 
 from dishka.integrations.fastapi import DishkaRoute, FromDishka
@@ -31,6 +38,7 @@ def _apply_session_cookie(
     issued,
     app_settings: Settings,
 ) -> None:
+    """Выставляет HttpOnly cookie; Secure/SameSite подстраиваются под HTTPS/ngrok в set_auth_cookie."""
     set_auth_cookie(response, issued.token, issued.expires_at, app_settings, request)
 
 
@@ -40,9 +48,12 @@ async def auth_session_probe(
     app_settings: FromDishka[Settings],
 ) -> dict:
     """
-    Диагностика cookie (dev): видно, доходит ли max_access_token до бэкенда.
-    Не требует авторизации.
+    Диагностика cookie (только при AUTH_SESSION_PROBE_ENABLED=true).
+
+    В prod по умолчанию отключено — не раскрывать имена cookie и заголовки прокси.
     """
+    if not app_settings.auth_session_probe_enabled:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not found")
     name = app_settings.auth_cookie_name
     return {
         "cookie_names": list(request.cookies.keys()),
@@ -85,6 +96,11 @@ async def auth_init_data(
     service: FromDishka[AuthService],
     app_settings: FromDishka[Settings],
 ) -> MaxInitAuthResponseDTO:
+    """
+    Первый шаг входа: проверка initData.
+
+    Если пользователь уже проходил пароль — cookie с JWT; иначе password_required=true.
+    """
     try:
         result, issued = await service.authenticate_init_data(payload.init_data)
     except InvalidInitDataException as exc:

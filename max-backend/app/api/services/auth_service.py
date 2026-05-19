@@ -1,3 +1,9 @@
+"""
+Сервис авторизации: MAX initData, пароль деканата, выпуск и отзыв JWT.
+
+Связанные модули: security (HMAC initData), JwtTokenService, PasswordAttemptGuard, TokenRevocationStore.
+"""
+
 from datetime import UTC, datetime
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -34,6 +40,8 @@ class PasswordAttemptBlockedException(Exception):
 
 
 class AuthService:
+    """Оркестрация логина и сессии; не хранит пароль — только SHA-256 из Settings."""
+
     def __init__(
         self,
         session: AsyncSession,
@@ -51,6 +59,7 @@ class AuthService:
         self._password_guard = password_attempt_guard
 
     async def authenticate_init_data(self, init_data: str) -> tuple[MaxInitAuthResponseDTO, IssuedAccessToken | None]:
+        """Вход по initData; JWT только если password_verified уже true в БД."""
         user = await self._upsert_user_from_init_data(init_data)
         if not user.password_verified:
             return MaxInitAuthResponseDTO(password_required=True, authenticated=False), None
@@ -68,6 +77,7 @@ class AuthService:
         )
 
     async def authenticate_with_password(self, init_data: str, password: str) -> IssuedAccessToken:
+        """Проверка пароля деканата + guard; при успехе — password_verified и новый JWT."""
         user = await self._upsert_user_from_init_data(init_data)
         identity = PasswordAttemptGuard.identity_from_max_user_id(user.max_user_id)
 
