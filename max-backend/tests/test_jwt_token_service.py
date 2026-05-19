@@ -1,8 +1,7 @@
 """
 Юнит-тесты JwtTokenService (PyJWT).
 
-Расположение рядом с auth_service — по соглашению команды для тестов домена авторизации.
-Запуск: poetry run pytest app/api/services/test_jwt_token_service.py
+Запуск: poetry run pytest tests/test_jwt_token_service.py
 """
 
 from __future__ import annotations

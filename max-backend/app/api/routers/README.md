@@ -16,21 +16,24 @@
 
 ### Публичные
 
-- `GET /health`
-- `POST /auth/max/init`
-- `POST /auth/max/password` (+ SlowAPI по IP + guard в сервисе)
-- `POST /auth/max/logout` (Bearer опционален)
+- `GET /health` — liveness
+- `GET /health/ready` — readiness (PostgreSQL + Redis; 503 при сбое)
+- `POST /auth/max/init`, `POST /auth/max/password` (+ SlowAPI + guard)
+- `POST /auth/max/logout` — отзыв `jti` + очистка cookie
+- `GET /auth/max/session-probe` — только при `AUTH_SESSION_PROBE_ENABLED=true` (отладка)
 
-### Защищённые (Bearer JWT + denylist `jti`)
+### Защищённые (HttpOnly cookie или Bearer + denylist `jti`)
 
-- все маршруты `messages`, `chats`, `deliveries`, `broadcast`
+- `GET /auth/max/me` — текущая сессия
+- `messages`, `chats`, `deliveries`, `media`, `broadcast`
 
 ## Роутеры и ручки
 
 ### `auth_router.py`
-- `POST /auth/max/init` — вход по `initData`; ответ `password_required` или JWT.
-- `POST /auth/max/password` — пароль деканата → JWT; при блокировке **429** + `Retry-After`.
-- `POST /auth/max/logout` — отзыв токена (204).
+- `POST /auth/max/init` — вход по `initData`; cookie при уже подтверждённом пароле.
+- `POST /auth/max/password` — пароль деканата → Set-Cookie; при блокировке **429** + `Retry-After`.
+- `GET /auth/max/me` — сессия по cookie.
+- `POST /auth/max/logout` — denylist + Clear-Cookie (204).
 
 ### `broadcast_router.py`
 - `POST /broadcast/startup`

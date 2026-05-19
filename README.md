@@ -37,10 +37,11 @@ npm run dev
 
 ## Ключевые возможности
 
-- Авторизация MAX Web App (`initData` + пароль деканата), JWT в **HttpOnly cookie**, отзыв через Redis (`jti`)
+- Авторизация MAX Web App (`initData` + пароль деканата), JWT в **HttpOnly cookie** (MVP-16), отзыв через Redis (`jti`), logout в UI
 - Очередь доставки в PostgreSQL, диспетчер **`FOR UPDATE SKIP LOCKED`**, Celery retry при сбоях MAX
-- Медиа: `POST /media/upload`, несколько вложений в каталоге; в MAX — группировка по типу (см. [`документация/МЕДИА_И_STORAGE.md`](документация/МЕДИА_И_STORAGE.md))
-- Фронт: валидация `scheduled_at` и chat id (согласовано с Pydantic на бэке)
+- Медиа: `POST /media/upload`, несколько вложений; в MAX — группировка по типу ([`документация/МЕДИА_И_STORAGE.md`](документация/МЕДИА_И_STORAGE.md))
+- Мониторинг: `GET /health/ready` (БД + Redis)
+- Фронт: валидация `scheduled_at` и chat id; тема UI — единственное использование `localStorage` (не JWT)
 
 ## Документация
 
@@ -54,7 +55,7 @@ npm run dev
 ```powershell
 cd max-backend
 poetry install
-poetry run pytest -q
+poetry run pytest -q   # 21 тест: tests/ (JWT, guard, очередь, медиа, delivery)
 ```
 
 ## Git (три отдельных репозитория)

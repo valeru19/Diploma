@@ -12,8 +12,14 @@
 
 ### `Message`
 - Что отправлять (контент).
-- Поля: `author_primary_key`, `text`.
+- Поля: `author_primary_key`, `text`; вложения — `message_media_links` → `MediaAsset` (legacy: `media_asset_id`).
 - Связь: `Message -> DeliveryQueue` (одно сообщение может быть запланировано в много чатов).
+
+### `MediaAsset`
+- Файл на диске (`file_path`, `mime_type`, `size_bytes`) и метаданные для MAX upload.
+
+### `MessageMediaLink`
+- Связь N вложений с сообщением (`sort_order`).
 
 ### `Chat`
 - Куда отправлять.

@@ -22,16 +22,17 @@
 6. Если в сервисе ошибка — роутер преобразует ее в HTTP-статус.
 
 ## Основные домены API
-- **Auth** — `initData`, пароль деканата, JWT, logout (`auth_router`).
-- **Broadcast** — ручной запуск стартовой рассылки.
-- **Message** — CRUD контента сообщений.
+- **Auth** — `initData`, пароль деканата, HttpOnly cookie, logout (`auth_router`).
+- **Media** — `POST /media/upload` → `media_asset_id` для сообщений.
+- **Message** — CRUD (текст и/или `media_asset_ids[]`).
 - **Chat** — CRUD локальных чатов.
-- **Delivery** — постановка в очередь, отмена, статус, список.
+- **Delivery** — постановка в очередь, отмена, статус, список (`scope=queue|history`).
+- **Broadcast** — ручной запуск стартовой рассылки.
 
 ## Авторизация запросов
 
-- Публично: `/auth/max/*`, `/health`.
-- Остальное: глобальная зависимость `require_access_token` в `main.py` (Bearer JWT + проверка denylist).
+- Публично: `/auth/max/*` (кроме `/me`), `/health`, `/health/ready`.
+- Остальное: `require_access_token` в `main.py` — JWT из **HttpOnly cookie** (приоритет) или Bearer + denylist `jti`.
 
 ## Rate limiting
 

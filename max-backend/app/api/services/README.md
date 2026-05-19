@@ -49,12 +49,12 @@
   5) возвращает IDs элементов очереди.
 - `cancel/get_status/list_queue` — управление и мониторинг очереди.
 
-## Тесты рядом с доменом auth
+## Тесты auth (каталог `tests/`)
 
-- `test_jwt_token_service.py` — PyJWT: выпуск, «токен из будущего», `aud`, leeway.
-- `test_password_attempt_guard.py` — lockout, backoff, сброс при успехе.
+- `tests/test_jwt_token_service.py` — PyJWT: выпуск, «токен из будущего», `aud`, leeway.
+- `tests/test_password_attempt_guard.py` — lockout, backoff, сброс при успехе.
 
-Запуск: `poetry run pytest app/api/services -q`
+Запуск: `poetry run pytest tests/test_jwt_token_service.py tests/test_password_attempt_guard.py -q`
 
 ## Что сервисы передают между слоями
 - Из роутеров: входные данные (ID, DTO-поля).

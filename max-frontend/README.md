@@ -1,6 +1,8 @@
 # MAX Broadcast Mini App (frontend)
 
-Vite + React + TypeScript клиент для backend `max-backend`. Запускается внутри MAX Mini App (через `window.WebApp.initData`) или в обычном браузере (для отладки, при ручном вводе initData).
+Vite + React + TypeScript клиент для backend [`max-backend`](../max-backend/README.md) (репозиторий: https://git.next-core.ru/project/bot-max-pstu/max-frontend).
+
+Запускается внутри MAX Mini App (`window.WebApp.initData`) или в браузере для отладки.
 
 **Карта исходников для разработчиков:** [`src/README.md`](src/README.md) — слои, авторизация через cookie, поток медиа и валидация.
 

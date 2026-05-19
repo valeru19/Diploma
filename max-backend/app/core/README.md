@@ -21,8 +21,11 @@
 - Backoff и lockout для `POST /auth/max/password` по SHA-256(`max_user_id`).
 - Только Redis; статус `User` в БД не блокируется.
 
+### `auth_cookies.py`
+- `set_auth_cookie` / `clear_auth_cookie` — HttpOnly JWT; Secure/SameSite для HTTPS/ngrok.
+
 ### `security.py`
-- Валидация подписи MAX Web App `initData`.
+- Валидация подписи MAX Web App `initData` (HMAC по алгоритму MAX).
 - Сравнение SHA-256 пароля деканата с `DEAN_ACCESS_PASSWORD_SHA256`.
 
 ### `container.py`

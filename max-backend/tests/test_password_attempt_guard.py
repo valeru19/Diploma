@@ -2,6 +2,8 @@
 Юнит-тесты PasswordAttemptGuard (Redis-лимиты пароля деканата).
 
 Используется упрощённый in-memory Redis, чтобы тесты не требовали живого сервера.
+
+Запуск: poetry run pytest tests/test_password_attempt_guard.py
 """
 
 from __future__ import annotations

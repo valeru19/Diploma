@@ -8,8 +8,9 @@
 2. Frontend отправляет её на backend: `POST /auth/max/init` с телом `{"init_data": "..."}`.
 3. Backend валидирует подпись `hash` по алгоритму MAX ([dev.max.ru/docs/webapps/validation](https://dev.max.ru/docs/webapps/validation)) и проверяет `auth_date` (TTL).
 4. Если подпись валидна, backend извлекает `user` из payload и находит/создаёт локального пользователя (`max_user_id`).
-5. Если у пользователя ещё нет подтверждённого пароля деканата, backend отвечает `{"password_required": true, "token": null}`. Frontend показывает форму пароля и шлёт `POST /auth/max/password` с тем же `init_data` плюс паролем. На этом шаге backend выпускает свой JWT.
-6. Frontend сохраняет `access_token` в `localStorage` и передаёт его в заголовке `Authorization: Bearer ...` во всех последующих вызовах (`/messages`, `/chats`, `/deliveries`).
+5. Если у пользователя ещё нет подтверждённого пароля деканата, backend отвечает `password_required: true`. Frontend показывает форму пароля и шлёт `POST /auth/max/password` с тем же `init_data` и паролем.
+6. Backend выставляет JWT в **HttpOnly cookie** (`max_access_token`, path `/api`). JavaScript токен не читает и **не** пишет в `localStorage`. Браузер отправляет cookie автоматически (`withCredentials: true` в `api/client.ts`) на `/messages`, `/chats`, `/deliveries` и т.д.
+7. Сессия проверяется через `GET /auth/max/me`; выход — `POST /auth/max/logout` (кнопка «Выйти» в шапке).
 
 Эндпоинты `POST /auth/max/init` и `POST /auth/max/password` живут в `max-backend/app/api/routers/auth_router.py`. Защита остальных роутеров — через `Depends(require_access_token)` в `max-backend/app/main.py`.
 
@@ -77,6 +78,8 @@ JWT_ACCESS_TOKEN_TTL_MINUTES=480
 DATABASE_URL=postgresql+asyncpg://maxbot:maxbot@postgres:5432/maxbot
 REDIS_URL=redis://redis:6379/0
 CORS_ALLOW_ORIGINS=http://localhost:5173
+AUTH_COOKIE_PATH=/api
+# При тесте через ngrok (HTTPS) cookie Secure/SameSite подстраиваются автоматически
 ```
 
 `DEAN_ACCESS_PASSWORD_SHA256` посчитайте так:
@@ -103,6 +106,7 @@ docker compose up --build
 
 ```powershell
 curl http://localhost:8000/health
+curl http://localhost:8000/health/ready
 ```
 
 ## 5. Подготовка frontend
@@ -158,8 +162,8 @@ Forwarding   https://<random>.ngrok-free.app -> http://localhost:5173
    - Если внутри MAX `window.WebApp.initData` найден, поле заполнится автоматически. Нажмите **Продолжить**.
    - Frontend вызовет `POST /api/auth/max/init` — backend проверит подпись и вернёт `password_required: true` для первого входа.
 5. Введите пароль доступа деканата (тот, от которого считали SHA-256) и нажмите **Подтвердить**.
-6. После успешной проверки бэкенд выпустит JWT, фронт сохранит его и перенаправит на `/messages`.
-7. Перейдите на `Сообщения`, `Беседы`, `Доставки` — запросы пойдут с заголовком `Authorization: Bearer <jwt>` через `/api/*` → backend.
+6. После успешной проверки бэкенд выставит HttpOnly cookie; фронт вызовет `GET /auth/max/me` и перенаправит на `/messages`.
+7. Перейдите на «Сообщения», «Беседы», «Очередь доставки» — запросы идут с cookie через `/api/*` → backend (прокси Vite нормализует `Set-Cookie` для HTTPS, см. `vite.config.ts`).
 
 ## 9. Диагностика
 

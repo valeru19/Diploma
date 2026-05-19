@@ -23,7 +23,8 @@
 6. Worker обновляет статус очереди и пишет `BroadcastLog`.
 
 ## Ключевые объекты домена
-- `Message` — “что отправлять” (текст).
+- `Message` — “что отправлять” (текст и/или вложения через `message_media_links`).
+- `MediaAsset` — файл на диске + метаданные в БД.
 - `Chat` — “куда отправлять” (внешний `max_chat_id` + внутренний `primary_key`).
 - `DeliveryQueue` — “когда и в каком статусе отправка”.
 - `BroadcastLog` — “чем закончилась попытка отправки”.
@@ -31,9 +32,9 @@
 ## Безопасность
 
 - **Вход**: `auth_router` → `AuthService` → проверка MAX `initData` и пароля деканата.
-- **Сессия API**: access JWT (`JwtTokenService`), отзыв по `jti` (`TokenRevocationStore`).
+- **Сессия API**: access JWT в **HttpOnly cookie** (`auth_cookies.py`) или Bearer; проверка через `JwtTokenService`, отзыв по `jti` (`TokenRevocationStore`).
 - **Защита пароля**: `PasswordAttemptGuard` (Redis, по `max_user_id`).
-- **Запросы к API**: `require_access_token` на роутерах messages/chats/deliveries/broadcast.
+- **Запросы к API**: `require_access_token` на роутерах messages/chats/deliveries/media/broadcast.
 
 ## Важные замечания
 

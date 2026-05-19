@@ -209,6 +209,15 @@ docker compose up --build
 poetry run pytest -q
 ```
 
-Каталоги: `tests/` (интеграционные и сервисные сценарии), `app/api/services/test_*.py` (JWT и guard пароля).
+Каталог `tests/` (единственный `testpaths` в `pytest.ini`):
+
+| Файл | Назначение |
+|------|------------|
+| `test_jwt_token_service.py` | PyJWT: claims, leeway, tampered `aud` |
+| `test_password_attempt_guard.py` | lockout, backoff, сброс при успехе |
+| `test_delivery_queue_claim.py` | `FOR UPDATE SKIP LOCKED` |
+| `test_delivery_service.py`, `test_delivery_router_openapi.py` | доставка и OpenAPI |
+| `test_media_validation.py` | лимиты и magic bytes |
+| `test_startup_broadcast.py` | стартовая рассылка |
 
 На Windows с **pyenv-win** нужна выбранная версия Python (в репозитории есть `.python-version` для Poetry), иначе `poetry run` может падать на shim `python.BAT`.
