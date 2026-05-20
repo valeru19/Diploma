@@ -1,3 +1,9 @@
+"""
+HTTP API локального каталога чатов и синхронизации с MAX Platform.
+
+Защита: AUTH_REQUIRED в main.py. Ручки from-max-platform/sync — для UI выбора целей доставки.
+"""
+
 from dishka.integrations.fastapi import DishkaRoute, FromDishka
 from fastapi import APIRouter, HTTPException, Request, Response, status
 

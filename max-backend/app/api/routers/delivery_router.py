@@ -1,3 +1,9 @@
+"""
+Очередь доставки: немедленная отправка, планирование, отмена, статус и списки.
+
+Защита: AUTH_REQUIRED в main.py.
+"""
+
 from __future__ import annotations
 
 from typing import Annotated, Literal

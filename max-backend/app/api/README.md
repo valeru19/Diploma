@@ -1,46 +1,48 @@
 # Слой `api`
 
-## Назначение
-Директория `api` — это входная точка приложения для HTTP-клиентов (Swagger, фронт, интеграции).  
-Здесь определено:
-- какие запросы поддерживаются;
-- в каком формате принимаются/возвращаются данные;
-- как HTTP-ошибки связываются с доменными ошибками.
+HTTP-вход: роутеры, DTO, зависимости авторизации, rate limit.
 
-## Состав
-- `dto` — Pydantic-схемы запроса/ответа.
-- `routers` — FastAPI-эндпоинты.
-- `services` — бизнес-логика use-case.
-- `rate_limiter.py` — настройка лимитов вызовов API.
+## Структура
+
+| Каталог | Роль |
+|---------|------|
+| `dto/` | Pydantic запрос/ответ |
+| `dependencies/` | `get_current_user`, HTTPBearer |
+| `routers/` | Эндпоинты + `dependencies.py` (`AUTH_REQUIRED`) |
+| `services/` | Бизнес-логика |
+| `rate_limiter.py` | SlowAPI (Redis) |
 
 ## Жизненный цикл запроса
-1. Роутер получает HTTP-запрос.
-2. FastAPI валидирует payload по DTO.
-3. Роутер вызывает метод сервиса.
-4. Сервис работает с репозиториями/внешними клиентами.
-5. Результат возвращается как DTO.
-6. Если в сервисе ошибка — роутер преобразует ее в HTTP-статус.
 
-## Основные домены API
-- **Auth** — `initData`, пароль деканата, HttpOnly cookie, logout (`auth_router`).
-- **Media** — `POST /media/upload` → `media_asset_id` для сообщений.
-- **Message** — CRUD (текст и/или `media_asset_ids[]`).
-- **Chat** — CRUD локальных чатов.
-- **Delivery** — постановка в очередь, отмена, статус, список (`scope=queue|history`).
-- **Broadcast** — ручной запуск стартовой рассылки.
+1. `main.py`: для защищённых роутеров — `AUTH_REQUIRED` → `get_current_user`.
+2. Роутер валидирует DTO, вызывает сервис (Dishka `FromDishka`).
+3. Ответ — DTO; ошибки сервиса → HTTPException.
 
-## Авторизация запросов
+## Авторизация
 
-- Публично: `/auth/max/*` (кроме `/me`), `/health`, `/health/ready`.
-- Остальное: `require_access_token` в `main.py` — JWT из **HttpOnly cookie** (приоритет) или Bearer + denylist `jti`.
+- **Публично:** `/auth/max/init`, `/password`, `/token`, `/health*`, опционально `session-probe`.
+- **Защищено:** остальное — JWT в **cookie** (приоритет) или **Bearer**.
+- **Swagger:** `POST /auth/max/token` → Authorize → любой защищённый метод.
+
+Детали и сверка с эталоном: [`docs/AUTH_REQUIREMENTS.md`](../../docs/AUTH_REQUIREMENTS.md).
+
+## Домены API
+
+- **Auth** — MAX initData, пароль, cookie, Bearer, `/me`, logout.
+- **Media** — upload → `media_asset_id`.
+- **Message** — CRUD каталога контента.
+- **Chat** — каталог + sync с MAX.
+- **Delivery** — очередь отправки.
+- **Broadcast** — ручная стартовая рассылка.
 
 ## Rate limiting
 
-- `rate_limiter.py` — SlowAPI по IP (Redis).
-- На `POST /auth/max/password` дополнительно `AUTH_PASSWORD_IP_RATE_LIMIT`.
-- Перебор пароля по пользователю — `PasswordAttemptGuard` в `AuthService` (не SlowAPI).
+- SlowAPI по IP (`rate_limiter.py`).
+- Пароль: `AUTH_PASSWORD_IP_RATE_LIMIT` + `PasswordAttemptGuard` в `AuthService`.
 
-## Пример (кратко)
-- `POST /messages` -> получаем `message_primary_key`.
-- `POST /deliveries/send-now` с этим ключом -> создаются записи `DeliveryQueue`.
-- `GET /deliveries/{id}` -> смотрим статус доставки.
+## Сквозной сценарий
+
+1. `POST /media/upload` → `media_asset_id`
+2. `POST /messages` → `message_primary_key`
+3. `POST /deliveries/send-now` → id в очереди
+4. `GET /deliveries/{id}` → статус

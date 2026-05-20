@@ -24,6 +24,7 @@ from app.repositories.media_asset_repository import MediaAssetRepository
 from app.repositories.message_media_link_repository import MessageMediaLinkRepository
 from app.repositories.message_repository import MessageRepository
 from app.api.services.media_service import MediaService
+from app.repositories.auth_user_cache_repository import AuthUserCacheRepository
 from app.repositories.user_repository import UserRepository
 from app.utils.rate_limiter import SimpleRateLimiter
 
@@ -127,6 +128,13 @@ class AppProvider(Provider):
 
         return PasswordAttemptGuard(redis=redis, settings=settings)
 
+    @provide(scope=Scope.APP)
+    def provide_auth_user_cache_repository(self, redis: Redis, settings: Settings) -> AuthUserCacheRepository:
+        """Кэш User для fast path в get_current_user."""
+
+        ttl = max(settings.jwt_access_token_ttl_minutes * 60, 300)
+        return AuthUserCacheRepository(redis, ttl_seconds=min(ttl, 3600))
+
     @provide(scope=Scope.REQUEST)
     def provide_broadcast_service(
         self,
@@ -222,6 +230,7 @@ class AppProvider(Provider):
         jwt_token_service: JwtTokenService,
         token_revocation_store: TokenRevocationStore,
         password_attempt_guard: PasswordAttemptGuard,
+        auth_user_cache_repository: AuthUserCacheRepository,
     ) -> AuthService:
         return AuthService(
             session=session,
@@ -230,6 +239,7 @@ class AppProvider(Provider):
             jwt_token_service=jwt_token_service,
             token_revocation_store=token_revocation_store,
             password_attempt_guard=password_attempt_guard,
+            auth_user_cache_repository=auth_user_cache_repository,
         )
 
 

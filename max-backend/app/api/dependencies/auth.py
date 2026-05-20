@@ -1,25 +1,35 @@
 """
-Зависимость FastAPI: JWT из HttpOnly cookie (приоритет) или Bearer + denylist в Redis.
+Зависимости авторизации FastAPI.
+
+- AUTH_BEARER / AUTH_CREDENTIALS_DEPENDENCY — строгий Bearer (Swagger, API-клиенты).
+- get_current_user — мост Depends → dishka → AuthService; токен из cookie (mini app) или Bearer.
 """
 
-from typing import Annotated
+from __future__ import annotations
 
-from dishka.integrations.fastapi import FromDishka, inject
 from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
-from app.core.config import Settings
-from app.core.jwt_token_service import JwtTokenError, JwtTokenService
-from app.core.token_revocation_store import TokenRevocationStore
+from app.api.services.auth_service import AuthService
+from app.models.user import User
 
-optional_bearer_scheme = HTTPBearer(auto_error=False)
+# Извлекает Bearer из Authorization; без заголовка — 403 (кнопка Authorize в Swagger).
+AUTH_BEARER = HTTPBearer()
+
+# Cookie может заменить заголовок — для MAX mini app (withCredentials).
+AUTH_BEARER_OPTIONAL = HTTPBearer(auto_error=False)
+
+AUTH_CREDENTIALS_DEPENDENCY = Depends(AUTH_BEARER)
 
 
-def _extract_raw_token(
+def _extract_access_token(
+    request: Request,
     credentials: HTTPAuthorizationCredentials | None,
-    cookie_token: str | None,
+    *,
+    settings_auth_cookie_name: str,
 ) -> str | None:
-    """Cookie приоритетнее Bearer (mini app); Bearer — для отладки и интеграций."""
+    """Приоритет: HttpOnly cookie, затем Authorization: Bearer."""
+    cookie_token = request.cookies.get(settings_auth_cookie_name)
     if cookie_token:
         return cookie_token
     if credentials is not None and credentials.credentials:
@@ -27,35 +37,30 @@ def _extract_raw_token(
     return None
 
 
-@inject
-async def require_access_token(
+async def get_current_user(
     request: Request,
-    settings: FromDishka[Settings],
-    jwt_service: FromDishka[JwtTokenService],
-    revocation_store: FromDishka[TokenRevocationStore],
-    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(optional_bearer_scheme)] = None,
-) -> dict:
-    cookie_token = request.cookies.get(settings.auth_cookie_name)
-    raw_token = _extract_raw_token(credentials, cookie_token)
-    if not raw_token:
+    credentials: HTTPAuthorizationCredentials | None = Depends(AUTH_BEARER_OPTIONAL),
+) -> User:
+    """
+    Точка входа авторизации: JWT → ORM User.
+
+    AuthService берётся из request.state.dishka_container (request-scope), не через прямой import.
+    """
+    container = request.state.dishka_container
+    auth_service = await container.get(AuthService)
+
+    from app.core.config import Settings
+
+    settings = await container.get(Settings)
+    token = _extract_access_token(
+        request,
+        credentials,
+        settings_auth_cookie_name=settings.auth_cookie_name,
+    )
+    if not token:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Not authenticated",
+            headers={"WWW-Authenticate": "Bearer"},
         )
-
-    try:
-        payload = jwt_service.decode_access_token(raw_token)
-    except JwtTokenError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid or expired token",
-        ) from exc
-
-    jti = payload.get("jti")
-    if not isinstance(jti, str):
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or expired token")
-
-    if await revocation_store.is_revoked(jti):
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Token revoked")
-
-    return payload
+    return await auth_service.get_current_user(token)

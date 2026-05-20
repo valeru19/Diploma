@@ -31,10 +31,11 @@
 
 ## Безопасность
 
-- **Вход**: `auth_router` → `AuthService` → проверка MAX `initData` и пароля деканата.
-- **Сессия API**: access JWT в **HttpOnly cookie** (`auth_cookies.py`) или Bearer; проверка через `JwtTokenService`, отзыв по `jti` (`TokenRevocationStore`).
-- **Защита пароля**: `PasswordAttemptGuard` (Redis, по `max_user_id`).
-- **Запросы к API**: `require_access_token` на роутерах messages/chats/deliveries/media/broadcast.
+- **Вход**: `auth_router` → `AuthService` → MAX `initData` + пароль деканата.
+- **Сессия**: JWT в HttpOnly cookie или Bearer; `get_current_user` → Redis fast path → `AuthService`.
+- **Пароль**: `PasswordAttemptGuard` (Redis, по `max_user_id`).
+- **Защита API**: `AUTH_REQUIRED` в `main.py` на messages/chats/deliveries/media/broadcast.
+- **Swagger login**: `POST /auth/max/token`. Сверка: `docs/AUTH_REQUIREMENTS.md`.
 
 ## Важные замечания
 

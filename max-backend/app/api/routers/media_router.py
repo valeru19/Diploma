@@ -1,3 +1,9 @@
+"""
+Загрузка медиафайлов в локальное storage для последующей привязки к Message.
+
+Защита: AUTH_REQUIRED в main.py.
+"""
+
 from typing import Annotated
 
 from dishka.integrations.fastapi import DishkaRoute, FromDishka

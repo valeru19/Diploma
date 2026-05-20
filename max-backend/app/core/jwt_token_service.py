@@ -34,7 +34,7 @@ class JwtTokenService:
     """
     Сервис access-токенов (HS256).
 
-    Используется в AuthService при логине и в зависимости require_access_token при запросах к API.
+    Используется в AuthService при логине и в get_current_user при запросах к API.
     """
 
     def __init__(self, settings: Settings) -> None:

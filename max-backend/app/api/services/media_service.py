@@ -23,6 +23,10 @@ class MediaUploadValidationError(Exception):
 
 
 class MediaService:
+    """
+    Приём файла, валидация MIME/размера, сохранение на диск и запись MediaAsset в БД.
+    """
+
     def __init__(
         self,
         session: AsyncSession,
@@ -35,6 +39,11 @@ class MediaService:
         self._storage = LocalMediaStorage(Path(settings.media_upload_root))
 
     async def upload(self, upload: UploadFile) -> MediaAssetDTO:
+        """
+        Потоковая запись в storage/uploads, проверка заголовка и лимитов, создание строки media_assets.
+
+        :returns: DTO с primary_key для POST /messages (media_asset_ids).
+        """
         filename = upload.filename or ""
         if not filename.strip():
             raise MediaUploadValidationError("Filename is required")

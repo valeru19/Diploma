@@ -1,62 +1,51 @@
 # Сервисы (бизнес-логика)
 
-## Назначение
-Сервисы реализуют use-case логику приложения.  
-Они не знают про HTTP-детали, но знают:
-- какие проверки нужны;
-- какие сущности создавать/обновлять;
-- в какой последовательности вызвать репозитории/клиенты.
+Use-case слой: без HTTP, с репозиториями и внешними клиентами.
 
-## Сервисы и их роль
+## `AuthService` (`auth_service.py`)
 
-### `BroadcastService`
-- `broadcast_startup_message(text)`:
-  1) получает список чатов из MAX API;  
-  2) извлекает корректный `chat_id`;  
-  3) по каждому чату вызывает `broadcast_to_chat`;  
-  4) собирает суммарный результат.
-- `broadcast_to_chat(...)`:
-  1) ждет слот rate limiter;  
-  2) отправляет сообщение;  
-  3) пишет результат попытки в `BroadcastLog`.
+| Метод | Назначение |
+|-------|------------|
+| `get_current_user(token)` | Decode JWT → denylist → Redis fast path → merge → иначе БД → кэш → `password_verified` → `set_current_user_id` |
+| `_load_user_fast_path` | Redis или `get_by_id`, запись в кэш |
+| `_rebuild_user_from_cache` | detached User: `set_committed_value` + `make_transient_to_detached` |
+| `_ensure_user_is_active` | 403, если не прошёл пароль деканата |
+| `authenticate_init_data` | HMAC initData, upsert User; JWT только при `password_verified` |
+| `authenticate_with_password` | Guard → пароль → `password_verified` → JWT |
+| `session_from_user` | DTO для `/me` |
+| `revoke_access_token` | Logout: `jti` в Redis denylist |
+| `_upsert_user_from_init_data` | Синхронизация профиля MAX в `users` |
+| `_issue_token` | PyJWT access token |
 
-### `MessageService`
-- `create`:
-  1) если передан `author_primary_key`, проверяет существование `User`;  
-  2) создает Message;  
-  3) возвращает DTO.
-- `delete`:
-  1) проверяет, есть ли ссылки в `DeliveryQueue`;  
-  2) если есть — блокирует удаление;  
-  3) иначе удаляет Message.
+Контекст запроса: `app/core/request_context.py`.
 
-### `ChatService`
-- Базовый CRUD локального реестра чатов.
-- Ключевая бизнес-роль: хранит соответствие внутреннего ID и внешнего `max_chat_id`.
+## `MessageService`
 
-### `AuthService`
-- `authenticate_init_data` — проверка `initData`, upsert `User`; при `password_verified` — JWT.
-- `authenticate_with_password` — guard (backoff/lockout) → проверка пароля → сброс счётчиков → JWT.
-- `revoke_access_token` — logout: `jti` в Redis denylist.
+- `create` / `update` — текст и вложения (`MessageMediaLink`), проверка автора и media_assets.
+- `delete` — только автор или admin (`is_admin_max_user_id`); снимает очередь и broadcast-ссылки.
 
-### `DeliveryService`
-- `send_now` — частный случай `schedule` с `scheduled_at = now`.
-- `schedule`:
-  1) нормализует время к UTC;  
-  2) валидирует существование Message;  
-  3) обеспечивает наличие чатов в БД;  
-  4) идемпотентно создает записи очереди (без дублей);  
-  5) возвращает IDs элементов очереди.
-- `cancel/get_status/list_queue` — управление и мониторинг очереди.
+## `ChatService`
 
-## Тесты auth (каталог `tests/`)
+- CRUD локального `chats`.
+- `list_platform_bot_chats` — снимок MAX API + флаг «уже в каталоге».
+- `sync_platform_chats_into_catalog` — создаёт недостающие строки для deliveries.
 
-- `tests/test_jwt_token_service.py` — PyJWT: выпуск, «токен из будущего», `aud`, leeway.
-- `tests/test_password_attempt_guard.py` — lockout, backoff, сброс при успехе.
+## `DeliveryService`
 
-Запуск: `poetry run pytest tests/test_jwt_token_service.py tests/test_password_attempt_guard.py -q`
+- `create_immediate_deliveries` / `create_scheduled_deliveries` — постановка в `DeliveryQueue`.
+- `cancel_delivery_queue_item`, `get_delivery_queue_item`, `list_delivery_queue_page`.
 
-## Что сервисы передают между слоями
-- Из роутеров: входные данные (ID, DTO-поля).
-- В репозитории: параметры для ORM-операций.
-- Назад в роутеры: DTO/исключения use-case.
+## `MediaService`
+
+- `upload` — валидация, поток на диск, запись `MediaAsset`.
+
+## `BroadcastService`
+
+- `broadcast_startup_message` — обход чатов MAX API, rate limit, лог попыток.
+
+## Тесты
+
+- `tests/test_jwt_token_service.py`
+- `tests/test_password_attempt_guard.py`
+
+Сверка auth-архитектуры: `docs/AUTH_REQUIREMENTS.md`.

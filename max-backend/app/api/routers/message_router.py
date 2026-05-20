@@ -1,9 +1,15 @@
-from typing import Annotated
+"""
+HTTP API каталога сообщений рассылки.
+
+Все ручки защищены AUTH_REQUIRED в main.py (JWT в cookie или Bearer).
+DELETE дополнительно принимает current_user для проверки автора/админа.
+"""
 
 from dishka.integrations.fastapi import DishkaRoute, FromDishka
-from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from fastapi import APIRouter, HTTPException, Request, Response, status
 
-from app.api.dependencies.auth import require_access_token
+from app.api.routers.dependencies import CURRENT_USER_DEPENDENCY
+from app.models.user import User
 from app.api.dto.message import MessageCreateRequestDTO, MessageDTO, MessageUpdateRequestDTO
 from app.api.rate_limiter import limiter, settings
 from app.api.services.message_service import (
@@ -101,15 +107,15 @@ async def delete_message(
     request: Request,
     message_primary_key: int,
     service: FromDishka[MessageService],
-    token_payload: Annotated[dict, Depends(require_access_token)],
+    current_user: User = CURRENT_USER_DEPENDENCY,
 ) -> Response:
     """Удаляет Message из каталога контента (автор или администратор)."""
     _ = request
     try:
         await service.delete(
             message_primary_key,
-            actor_user_primary_key=int(token_payload["sub"]),
-            actor_max_user_id=int(token_payload["max_user_id"]),
+            actor_user_primary_key=current_user.primary_key,
+            actor_max_user_id=current_user.max_user_id,
         )
         return Response(status_code=status.HTTP_204_NO_CONTENT)
     except NotFoundException as exc:

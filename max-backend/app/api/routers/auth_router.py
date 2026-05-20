@@ -1,19 +1,26 @@
 """
 Роуты авторизации MAX mini app.
 
-Поток: initData (HMAC) → при необходимости пароль деканата → HttpOnly cookie с JWT.
-Logout отзывает jti в Redis и очищает cookie.
+Поток: initData (HMAC) → при необходимости пароль деканата → JWT (cookie + Bearer).
+POST /auth/max/token — выдача Bearer для Swagger Authorize.
 """
 
 from typing import Annotated
 
 from dishka.integrations.fastapi import DishkaRoute, FromDishka
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
-from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from fastapi.security import HTTPAuthorizationCredentials
 
-from app.api.dependencies.auth import require_access_token
-from app.api.dto.auth import AuthSessionDTO, MaxInitAuthRequestDTO, MaxInitAuthResponseDTO, MaxPasswordAuthRequestDTO
+from app.api.dependencies.auth import AUTH_BEARER_OPTIONAL, _extract_access_token
+from app.api.dto.auth import (
+    AuthSessionDTO,
+    AuthTokenDTO,
+    MaxInitAuthRequestDTO,
+    MaxInitAuthResponseDTO,
+    MaxPasswordAuthRequestDTO,
+)
 from app.api.rate_limiter import limiter, settings
+from app.api.routers.dependencies import CURRENT_USER_DEPENDENCY
 from app.api.services.auth_service import (
     AuthService,
     InvalidDeanPasswordException,
@@ -22,14 +29,13 @@ from app.api.services.auth_service import (
 )
 from app.core.auth_cookies import clear_auth_cookie, set_auth_cookie
 from app.core.config import Settings
+from app.models.user import User
 
 router = APIRouter(
     prefix="/auth/max",
-    tags=["auth"],
+    tags=["Authentication"],
     route_class=DishkaRoute,
 )
-
-_logout_bearer = HTTPBearer(auto_error=False)
 
 
 def _apply_session_cookie(
@@ -38,8 +44,44 @@ def _apply_session_cookie(
     issued,
     app_settings: Settings,
 ) -> None:
-    """Выставляет HttpOnly cookie; Secure/SameSite подстраиваются под HTTPS/ngrok в set_auth_cookie."""
+    """HttpOnly cookie для mini app; Bearer для Swagger — в теле /auth/max/token."""
     set_auth_cookie(response, issued.token, issued.expires_at, app_settings, request)
+
+
+@router.post(
+    "/token",
+    response_model=AuthTokenDTO,
+    summary="Login — получить access token (Bearer)",
+    operation_id="auth_login_token",
+    description=(
+        "Логин для Swagger и API-клиентов: initData MAX + пароль деканата. "
+        "Скопируйте access_token в Authorize → Bearer. Mini app по-прежнему может использовать cookie."
+    ),
+)
+@limiter.limit(settings.auth_password_ip_rate_limit)
+async def auth_token(
+    request: Request,
+    response: Response,
+    payload: MaxPasswordAuthRequestDTO,
+    service: FromDishka[AuthService],
+    app_settings: FromDishka[Settings],
+) -> AuthTokenDTO:
+    """Выдаёт JWT в теле ответа (OAuth2-стиль) для заголовка Authorization: Bearer."""
+    try:
+        issued = await service.authenticate_with_password(payload.init_data, payload.password)
+    except InvalidInitDataException as exc:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid MAX initData") from exc
+    except InvalidDeanPasswordException as exc:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid access password") from exc
+    except PasswordAttemptBlockedException as exc:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Too many password attempts",
+            headers={"Retry-After": str(exc.retry_after_seconds)},
+        ) from exc
+
+    _apply_session_cookie(request, response, issued, app_settings)
+    return AuthTokenDTO(access_token=issued.token, token_type="bearer")
 
 
 @router.get("/session-probe")
@@ -63,13 +105,13 @@ async def auth_session_probe(
     }
 
 
-@router.get("/me", response_model=AuthSessionDTO)
+@router.get("/me", response_model=AuthSessionDTO, summary="Текущий пользователь")
 async def auth_me(
     service: FromDishka[AuthService],
-    payload: dict = Depends(require_access_token),
+    current_user: User = CURRENT_USER_DEPENDENCY,
 ) -> AuthSessionDTO:
-    """Текущая сессия по HttpOnly cookie (без чтения JWT в JavaScript)."""
-    return service.session_from_payload(payload)
+    """Текущая сессия: User из get_current_user (Bearer или cookie)."""
+    return service.session_from_user(current_user)
 
 
 @router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
@@ -78,11 +120,14 @@ async def auth_logout(
     response: Response,
     service: FromDishka[AuthService],
     app_settings: FromDishka[Settings],
-    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_logout_bearer)] = None,
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(AUTH_BEARER_OPTIONAL)] = None,
 ) -> None:
     """Отзывает JWT (denylist) и удаляет HttpOnly cookie."""
-    cookie_token = request.cookies.get(app_settings.auth_cookie_name)
-    token = cookie_token or (credentials.credentials if credentials else None)
+    token = _extract_access_token(
+        request,
+        credentials,
+        settings_auth_cookie_name=app_settings.auth_cookie_name,
+    )
     if token:
         await service.revoke_access_token(token)
     clear_auth_cookie(response, app_settings, request)

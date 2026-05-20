@@ -15,11 +15,11 @@ class MaxPasswordAuthRequestDTO(BaseModel):
 
 
 class AuthTokenDTO(BaseModel):
-    """Legacy Bearer-ответ; при cookie-режиме access_token в теле не отдаётся."""
+    """Bearer JWT для Swagger Authorize и API-клиентов (POST /auth/max/token)."""
 
     model_config = ConfigDict(extra="forbid")
 
-    access_token: str = ""
+    access_token: str = Field(min_length=1)
     token_type: str = "bearer"
 
 

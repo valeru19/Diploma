@@ -15,6 +15,12 @@ from app.repositories.delivery_queue_repository import DeliveryQueueRepository
 
 
 class ChatService:
+    """
+    Локальный каталог чатов и интеграция со списком бесед MAX API.
+
+    CRUD по таблице chats; sync создаёт недостающие строки для worker и deliveries.
+    """
+
     def __init__(
         self,
         session: AsyncSession,
@@ -126,6 +132,7 @@ class ChatService:
 
         await self._session.flush()
         return await self.list_catalog()
+
     async def update(self, primary_key: int, payload: ChatUpdateRequestDTO) -> ChatDTO:
         """Обновляет служебные поля чата (например, title/is_active)."""
         updates = payload.model_dump(exclude_unset=True)

@@ -95,7 +95,9 @@ API-управляемый бот для MAX Messenger с поддержкой:
 ### Отзыв токенов (`app/core/token_revocation_store.py`)
 
 - При logout: `jti` записывается в Redis (`jwt:revoked:{jti}`) с TTL = оставшееся время жизни токена.
-- `require_access_token` (`app/api/dependencies/auth.py`) после decode проверяет denylist.
+- `get_current_user` → `AuthService.get_current_user` (Redis fast path, denylist `jti`, `set_current_user_id`).
+- `POST /auth/max/token` — login для Swagger (Bearer); mini app — HttpOnly cookie.
+- Сверка требований: [`docs/AUTH_REQUIREMENTS.md`](docs/AUTH_REQUIREMENTS.md).
 
 ### Brute-force на пароль (`app/core/password_attempt_guard.py`)
 

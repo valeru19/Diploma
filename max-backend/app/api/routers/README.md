@@ -1,75 +1,77 @@
 # Роутеры (HTTP-слой)
 
-## Назначение
-Роутер — это контроллер API. Он:
-- принимает HTTP-запрос;
-- валидирует данные через DTO;
-- вызывает сервис;
-- переводит сервисные ошибки в HTTP-коды.
+Роутер принимает HTTP, валидирует DTO, вызывает сервис, переводит исключения в статусы.
 
-## Карта безопасности
+## Авторизация (`app/main.py`)
 
-В `app/main.py`:
+| Группа | Защита |
+|--------|--------|
+| `auth_router` | Публично: `init`, `password`, `token`, `session-probe`. `me` и `logout` — с токеном (cookie/Bearer) |
+| `health_router` | Без авторизации |
+| `messages`, `chats`, `deliveries`, `media`, `broadcast` | `dependencies=AUTH_REQUIRED` → `get_current_user` |
 
-- `auth_router` — **без** глобального `require_access_token`; выставляет HttpOnly cookie с JWT.
-- `media_router`, `broadcast_router`, `delivery_router`, `chat_router`, `message_router` — cookie или Bearer + `require_access_token`.
+Токен: HttpOnly cookie (mini app) или `Authorization: Bearer` (Swagger после `POST /auth/max/token`).
 
-### Публичные
+## `auth_router.py` (тег Authentication)
 
-- `GET /health` — liveness
-- `GET /health/ready` — readiness (PostgreSQL + Redis; 503 при сбое)
-- `POST /auth/max/init`, `POST /auth/max/password` (+ SlowAPI + guard)
-- `POST /auth/max/logout` — отзыв `jti` + очистка cookie
-- `GET /auth/max/session-probe` — только при `AUTH_SESSION_PROBE_ENABLED=true` (отладка)
+| Метод | Путь | Назначение |
+|-------|------|------------|
+| POST | `/auth/max/token` | **Login** — JWT в теле для Swagger Authorize; опционально Set-Cookie |
+| POST | `/auth/max/init` | Проверка initData; cookie, если пароль уже был принят |
+| POST | `/auth/max/password` | Пароль деканата → cookie; rate limit + guard |
+| GET | `/auth/max/me` | Текущая сессия (`CURRENT_USER_DEPENDENCY`) |
+| POST | `/auth/max/logout` | Denylist `jti` + очистка cookie (204) |
+| GET | `/auth/max/session-probe` | Отладка cookie (только `AUTH_SESSION_PROBE_ENABLED`) |
 
-### Защищённые (HttpOnly cookie или Bearer + denylist `jti`)
+## `message_router.py`
 
-- `GET /auth/max/me` — текущая сессия
-- `messages`, `chats`, `deliveries`, `media`, `broadcast`
+| Метод | Путь | Назначение |
+|-------|------|------------|
+| POST | `/messages` | Создать Message (текст и/или `media_asset_ids`) |
+| GET | `/messages` | Список каталога |
+| GET | `/messages/{id}` | Одна Message |
+| PATCH | `/messages/{id}` | Обновить текст/вложения |
+| DELETE | `/messages/{id}` | Удалить (автор или admin по `current_user`) |
 
-## Роутеры и ручки
+## `chat_router.py`
 
-### `auth_router.py`
-- `POST /auth/max/init` — вход по `initData`; cookie при уже подтверждённом пароле.
-- `POST /auth/max/password` — пароль деканата → Set-Cookie; при блокировке **429** + `Retry-After`.
-- `GET /auth/max/me` — сессия по cookie.
-- `POST /auth/max/logout` — denylist + Clear-Cookie (204).
+| Метод | Путь | Назначение |
+|-------|------|------------|
+| POST | `/chats` | Создать локальный Chat |
+| GET | `/chats` | Каталог чатов в БД |
+| GET | `/chats/from-max-platform` | Беседы MAX, где есть бот |
+| POST | `/chats/sync-from-max-platform` | Импорт недостающих чатов в БД |
+| GET | `/chats/{id}` | Один Chat |
+| PATCH | `/chats/{id}` | `title`, `is_active` |
+| DELETE | `/chats/{id}` | Удалить Chat и связанную очередь |
 
-### `broadcast_router.py`
-- `POST /broadcast/startup`
-  - Ручной запуск стартовой рассылки.
-  - Возвращает агрегат: `sent/failed`.
+## `delivery_router.py`
 
-### `media_router.py`
-- `POST /media/upload` — файл → `MediaAssetDTO` (`primary_key` для Message).
+| Метод | Путь | Назначение |
+|-------|------|------------|
+| POST | `/deliveries/send-now` | Поставить в очередь немедленно |
+| POST | `/deliveries/schedule` | Запланировать (`scheduled_at`) |
+| POST | `/deliveries/{id}/cancel` | Отменить элемент очереди |
+| GET | `/deliveries/{id}` | Статус элемента |
+| GET | `/deliveries` | Страница очереди (`scope=queue\|history`) |
 
-### `message_router.py`
-- `POST /messages` — создать Message (текст и/или `media_asset_ids[]`).
-- `GET /messages` — список Message.
-- `GET /messages/{id}` — получить одну Message.
-- `PATCH /messages/{id}` — обновить текст Message.
-- `DELETE /messages/{id}` — удалить Message (если не используется в очереди).
+## `media_router.py`
 
-### `chat_router.py`
-- `POST /chats` — создать локальный Chat.
-- `GET /chats` — список Chat.
-- `GET /chats/{id}` — получить Chat.
-- `PATCH /chats/{id}` — обновить `title/is_active`.
-- `DELETE /chats/{id}` — удалить Chat.
+| Метод | Путь | Назначение |
+|-------|------|------------|
+| POST | `/media/upload` | Файл → `media_asset_id` для Message |
 
-### `delivery_router.py`
-- `POST /deliveries/send-now` — поставить Message в очередь немедленно.
-- `POST /deliveries/schedule` — поставить Message в очередь на будущее время (`scheduled_at` обязателен и в будущем; ошибки валидации — 422).
-- `POST /deliveries/{id}/cancel` — отменить элемент очереди.
-- `GET /deliveries/{id}` — статус одного элемента очереди.
-- `GET /deliveries` — постраничный список (`skip`, `limit`, `scope=queue|history`; ответ: `items` + `total`).
+## `broadcast_router.py`
 
-## Пример сквозного сценария
-1. `POST /messages` -> получаем `message_primary_key`.
-2. `POST /deliveries/schedule` с `chat_ids` -> создаются queue-записи.
-3. `GET /deliveries/{id}` -> видим переходы статуса.
+| Метод | Путь | Назначение |
+|-------|------|------------|
+| POST | `/broadcast/startup` | Ручной запуск стартовой рассылки |
 
-## Обмен с другими слоями
-- Вход: HTTP JSON -> DTO.
-- Выход: DTO -> HTTP JSON.
-- Логика: только в сервисах, не в роутерах.
+## `health_router.py`
+
+| Метод | Путь | Назначение |
+|-------|------|------------|
+| GET | `/health` | Liveness |
+| GET | `/health/ready` | Readiness (PostgreSQL + Redis) |
+
+Подробная сверка требований: `docs/AUTH_REQUIREMENTS.md`.

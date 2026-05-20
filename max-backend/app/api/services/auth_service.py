@@ -4,13 +4,17 @@
 Связанные модули: security (HMAC initData), JwtTokenService, PasswordAttemptGuard, TokenRevocationStore.
 """
 
+import logging
 from datetime import UTC, datetime
 
+from fastapi import HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.dto.auth import AuthSessionDTO, MaxInitAuthResponseDTO
 from app.core.config import Settings
+from app.core.request_context import set_current_user_id
 from app.core.jwt_token_service import IssuedAccessToken, JwtTokenError, JwtTokenService
+from app.core.exceptions import NotFoundException
 from app.core.security import (
     MaxInitDataValidationError,
     validate_max_init_data,
@@ -19,7 +23,13 @@ from app.core.security import (
 from app.core.password_attempt_guard import PasswordAttemptBlockedError, PasswordAttemptGuard
 from app.core.token_revocation_store import TokenRevocationStore
 from app.models.user import User
+from app.repositories.auth_user_cache_repository import (
+    AuthUserCacheRepository,
+    user_to_cache_fields,
+)
 from app.repositories.user_repository import UserRepository
+
+logger = logging.getLogger(__name__)
 
 
 class InvalidInitDataException(Exception):
@@ -28,6 +38,10 @@ class InvalidInitDataException(Exception):
 
 class InvalidDeanPasswordException(Exception):
     """Введен неверный пароль деканата."""
+
+
+class UserNotActiveException(Exception):
+    """Пользователь не завершил вход (пароль деканата) или деактивирован логикой сервиса."""
 
 
 class PasswordAttemptBlockedException(Exception):
@@ -50,6 +64,7 @@ class AuthService:
         jwt_token_service: JwtTokenService,
         token_revocation_store: TokenRevocationStore,
         password_attempt_guard: PasswordAttemptGuard,
+        auth_user_cache_repository: AuthUserCacheRepository,
     ) -> None:
         self._session = session
         self._user_repository = user_repository
@@ -57,6 +72,131 @@ class AuthService:
         self._jwt = jwt_token_service
         self._revocation = token_revocation_store
         self._password_guard = password_attempt_guard
+        self._user_cache = auth_user_cache_repository
+
+    async def get_current_user(self, token: str) -> User:
+        """
+        Текущий пользователь по access JWT.
+
+        Fast path: Redis → merge(User, load=False). Fallback: PostgreSQL → запись в кэш.
+        """
+        try:
+            payload = self._jwt.decode_access_token(token)
+        except JwtTokenError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Invalid or expired token",
+                headers={"WWW-Authenticate": "Bearer"},
+            ) from exc
+
+        jti = payload.get("jti")
+        exp = payload.get("exp")
+        if not isinstance(jti, str) or not isinstance(exp, int):
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Invalid or expired token",
+                headers={"WWW-Authenticate": "Bearer"},
+            )
+
+        if await self._revocation.is_revoked(jti):
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Token revoked",
+                headers={"WWW-Authenticate": "Bearer"},
+            )
+
+        user_primary_key = int(payload["sub"])
+        user = await self._load_user_fast_path(user_primary_key)
+        self._ensure_user_is_active(user)
+        set_current_user_id(user.primary_key)
+        return user
+
+    async def _load_user_fast_path(self, user_primary_key: int) -> User:
+        """
+        Загрузка User: Redis → merge(load=False), иначе SELECT по primary_key и запись в кэш.
+
+        При недоступном Redis логируем предупреждение и идём в PostgreSQL.
+        """
+        cached_user = None
+        try:
+            cached_user = await self._user_cache.get_by_user_pk(user_primary_key)
+        except Exception as exc:
+            logger.warning(
+                "Redis unavailable in get_current_user: %s. Falling back to DB.",
+                exc,
+            )
+
+        if cached_user is not None:
+            user = self._rebuild_user_from_cache(cached_user)
+            merged = await self._session.merge(user, load=False)
+            if merged is None:
+                raise HTTPException(
+                    status_code=status.HTTP_401_UNAUTHORIZED,
+                    detail="User not found",
+                    headers={"WWW-Authenticate": "Bearer"},
+                )
+            return merged
+
+        try:
+            user = await self._user_repository.get_by_id(
+                self._session,
+                user_primary_key,
+                raise_if_not_found=True,
+            )
+        except NotFoundException as exc:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="User not found",
+                headers={"WWW-Authenticate": "Bearer"},
+            ) from exc
+        if user is None:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="User not found",
+                headers={"WWW-Authenticate": "Bearer"},
+            )
+        try:
+            await self._user_cache.set_from_user_fields(fields=user_to_cache_fields(user))
+        except Exception as exc:
+            logger.warning("Failed to cache user %s: %s", user_primary_key, exc)
+        return user
+
+    @staticmethod
+    def _rebuild_user_from_cache(cached: object) -> User:
+        """
+        Собирает detached User из Redis-снимка для merge(load=False) без SELECT.
+
+        transient User() + set_committed_value по полям + make_transient_to_detached —
+        иначе SQLAlchemy отклоняет merge(load=False) для неперсистентных объектов.
+        """
+        from sqlalchemy.orm import make_transient_to_detached
+        from sqlalchemy.orm.attributes import set_committed_value
+
+        from app.repositories.auth_user_cache_repository import CachedUserRecord
+
+        assert isinstance(cached, CachedUserRecord)
+        now = datetime.now(UTC)
+        user = User()
+        set_committed_value(user, "primary_key", cached.primary_key)
+        set_committed_value(user, "max_user_id", cached.max_user_id)
+        set_committed_value(user, "username", cached.username)
+        set_committed_value(user, "display_name", cached.display_name)
+        set_committed_value(user, "password_verified", cached.password_verified)
+        set_committed_value(user, "password_verified_at", cached.password_verified_at)
+        set_committed_value(user, "last_login_at", cached.last_login_at)
+        set_committed_value(user, "created_at", cached.created_at or now)
+        set_committed_value(user, "updated_at", cached.updated_at or now)
+        make_transient_to_detached(user)
+        return user
+
+    @staticmethod
+    def _ensure_user_is_active(user: User) -> None:
+        """Блокирует доступ, если пользователь не прошёл пароль деканата (аналог is_active)."""
+        if not user.password_verified:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Password verification required",
+            )
 
     async def authenticate_init_data(self, init_data: str) -> tuple[MaxInitAuthResponseDTO, IssuedAccessToken | None]:
         """Вход по initData; JWT только если password_verified уже true в БД."""
@@ -107,13 +247,13 @@ class AuthService:
             raise RuntimeError("User not found after password verification update")
         return self._issue_token(updated_user)
 
-    def session_from_payload(self, payload: dict) -> AuthSessionDTO:
-        max_user_id = int(payload["max_user_id"])
+    def session_from_user(self, user: User) -> AuthSessionDTO:
+        """DTO сессии для GET /auth/max/me (без повторного обращения к БД)."""
         return AuthSessionDTO(
             authenticated=True,
-            user_primary_key=int(payload["sub"]),
-            max_user_id=max_user_id,
-            is_admin=self._settings.is_admin_max_user_id(max_user_id),
+            user_primary_key=user.primary_key,
+            max_user_id=user.max_user_id,
+            is_admin=self._settings.is_admin_max_user_id(user.max_user_id),
         )
 
     async def revoke_access_token(self, access_token: str) -> None:
@@ -135,6 +275,11 @@ class AuthService:
         await self._revocation.revoke(jti, exp)
 
     async def _upsert_user_from_init_data(self, init_data: str) -> User:
+        """
+        Валидация initData MAX (HMAC), поиск/создание User, синхронизация username и display_name.
+
+        Вызывается из init и password перед выпуском JWT.
+        """
         try:
             parsed = validate_max_init_data(init_data, self._settings)
         except MaxInitDataValidationError as exc:
@@ -173,6 +318,7 @@ class AuthService:
         return updated_user
 
     def _issue_token(self, user: User) -> IssuedAccessToken:
+        """Выпуск access JWT с claims sub (user pk) и max_user_id."""
         return self._jwt.issue_access_token(
             user_primary_key=user.primary_key,
             max_user_id=user.max_user_id,
