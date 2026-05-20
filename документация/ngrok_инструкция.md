@@ -12,7 +12,7 @@
 6. Backend выставляет JWT в **HttpOnly cookie** (`max_access_token`, path `/api`). JavaScript токен не читает и **не** пишет в `localStorage`. Браузер отправляет cookie автоматически (`withCredentials: true` в `api/client.ts`) на `/messages`, `/chats`, `/deliveries` и т.д.
 7. Сессия проверяется через `GET /auth/max/me`; выход — `POST /auth/max/logout` (кнопка «Выйти» в шапке).
 
-Эндпоинты `POST /auth/max/init` и `POST /auth/max/password` живут в `max-backend/app/api/routers/auth_router.py`. Защита остальных роутеров — через `Depends(require_access_token)` в `max-backend/app/main.py`.
+Эндпоинты `POST /auth/max/init` и `POST /auth/max/password` живут в `max-backend/app/api/routers/auth_router.py`. Защита остальных роутеров — `AUTH_REQUIRED` / `get_current_user` в `max-backend/app/main.py` (cookie или Bearer). Для Swagger: `POST /auth/max/token` → Authorize.
 
 ## 1. Проверка наличия ngrok
 

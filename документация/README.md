@@ -17,7 +17,7 @@
 ## Актуальные возможности (кратко)
 
 - REST API: сообщения (текст + несколько вложений), беседы, очередь и история доставки, стартовая рассылка.
-- Авторизация MAX Mini App: `initData`, пароль деканата, **JWT в HttpOnly cookie** (PyJWT, denylist `jti` в Redis).
+- Авторизация MAX Mini App: `initData`, пароль деканата, **JWT в HttpOnly cookie** (mini app) или Bearer (`POST /auth/max/token` для Swagger); `get_current_user` + Redis fast path; см. `max-backend/docs/AUTH_REQUIREMENTS.md`.
 - Защита `/auth/max/password`: Redis backoff/lockout + SlowAPI по IP.
 - Очередь в PostgreSQL: **`FOR UPDATE SKIP LOCKED`**, Celery retry при сбоях MAX (`attachment.not.ready` и др.).
 - Медиа: `POST /media/upload`, `storage/uploads`, группировка вложений в MAX (`media_delivery.py`).
