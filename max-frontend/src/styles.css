@@ -80,6 +80,8 @@
   --schedule-picker-border-hover: rgba(59, 130, 246, 0.32);
   --chat-card-border-hover: rgba(59, 130, 246, 0.38);
   --chat-card-ring-hover: rgba(59, 130, 246, 0.2);
+  --border-subtle: rgba(213, 219, 232, 0.85);
+  --scrollbar-thumb: rgba(90, 98, 112, 0.35);
 
   color: var(--text);
   background: var(--bg-page);
@@ -145,6 +147,9 @@
   --badge-warning-border: rgba(250, 204, 21, 0.55);
   --pill-status-on-border: rgba(34, 197, 94, 0.55);
   --pill-status-off-border: rgba(248, 113, 113, 0.5);
+
+  --border-subtle: rgba(42, 47, 58, 0.9);
+  --scrollbar-thumb: rgba(156, 163, 175, 0.35);
 
   --btn-glass-bg: rgba(26, 29, 36, 0.72);
   --btn-glass-border: rgba(147, 197, 253, 0.35);
@@ -1731,10 +1736,8 @@ button:disabled {
   overflow-x: auto;
   overflow-y: visible;
   margin-top: 4px;
-  -webkit-overflow-scrolling: touch;
-  scrollbar-gutter: stable;
   border-radius: 8px;
-  border: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
+  border: 1px solid var(--border-subtle);
 }
 
 .deliveries-queue-table-wrap::-webkit-scrollbar {
@@ -1742,7 +1745,7 @@ button:disabled {
 }
 
 .deliveries-queue-table-wrap::-webkit-scrollbar-thumb {
-  background: color-mix(in srgb, var(--text-muted) 35%, transparent);
+  background: var(--scrollbar-thumb);
   border-radius: 4px;
 }
 
@@ -2192,8 +2195,21 @@ button:disabled {
 
 .media-file-list__icon {
   flex: 0 0 auto;
-  font-size: 1.1rem;
-  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-muted);
+}
+
+.media-kind-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 0;
+}
+
+.media-kind-icon__svg {
+  display: block;
 }
 
 .media-file-list__body {

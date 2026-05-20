@@ -1,8 +1,8 @@
 # Роутеры (HTTP-слой)
 
-Роутер принимает HTTP, валидирует DTO, вызывает сервис, переводит исключения в статусы.
+Роутер принимает HTTP, валидирует DTO и вызывает сервис. Исключения обрабатывает `app/api/exception_handlers.py`.
 
-## Авторизация (`app/main.py`)
+## Маршрутизация (`registry.py` + `main.py`)
 
 | Группа | Защита |
 |--------|--------|
@@ -75,3 +75,13 @@
 | GET | `/health/ready` | Readiness (PostgreSQL + Redis) |
 
 Подробная сверка требований: `docs/AUTH_REQUIREMENTS.md`.
+
+## Правила написания кода
+
+Свод: [`документация/ПРАВИЛА_КОДА.md`](../../../../документация/ПРАВИЛА_КОДА.md).
+
+- Новые защищённые роуты — только через `protected_router` в `registry.py` с `AUTH_REQUIRED`.
+- В файле роутера: `DishkaRoute`, `FromDishka`, DTO in/out; **без** `HTTPException` и без `try/except` (кроме `health_router`).
+- Текущий пользователь: `CURRENT_USER_DEPENDENCY` или неявно через `AUTH_REQUIRED` на роутере.
+- Публичные auth-ручки — в `auth_router`; Swagger login — `POST /auth/max/token`.
+- Таблицы маршрутов в этом README обновлять при добавлении эндпоинтов.

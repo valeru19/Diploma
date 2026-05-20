@@ -1,11 +1,11 @@
 """
 HTTP API локального каталога чатов и синхронизации с MAX Platform.
 
-Защита: AUTH_REQUIRED в main.py. Ручки from-max-platform/sync — для UI выбора целей доставки.
+Защита: protected_router в registry.py.
 """
 
 from dishka.integrations.fastapi import DishkaRoute, FromDishka
-from fastapi import APIRouter, HTTPException, Request, Response, status
+from fastapi import APIRouter, Request, Response, status
 
 from app.api.dto.chat import (
     ChatCreateRequestDTO,
@@ -15,7 +15,6 @@ from app.api.dto.chat import (
 )
 from app.api.rate_limiter import limiter, settings
 from app.api.services.chat_service import ChatService
-from app.core.exceptions import NotFoundException, ValidationException
 
 router = APIRouter(
     prefix="/chats",
@@ -33,10 +32,7 @@ async def create_chat(
 ) -> ChatDTO:
     """Создает локальную сущность Chat с внешним `max_chat_id`."""
     _ = request
-    try:
-        return await service.create(payload)
-    except ValidationException as exc:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=exc.detail) from exc
+    return await service.create(payload)
 
 
 @router.get("", response_model=list[ChatDTO])
@@ -56,7 +52,7 @@ async def list_chats_from_max_platform(
     request: Request,
     service: FromDishka[ChatService],
 ) -> list[MaxPlatformChatDTO]:
-    """Список бесед MAX, где состоит бот (как у стартовой рассылки), с отметкой о записи в локальном каталоге."""
+    """Список бесед MAX, где состоит бот, с отметкой о записи в локальном каталоге."""
     _ = request
     return await service.list_platform_bot_chats()
 
@@ -81,10 +77,7 @@ async def get_chat(
 ) -> ChatDTO:
     """Читает Chat по внутреннему ID."""
     _ = request
-    try:
-        return await service.get(chat_primary_key)
-    except NotFoundException as exc:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Chat not found") from exc
+    return await service.get(chat_primary_key)
 
 
 @router.patch("/{chat_primary_key}", response_model=ChatDTO)
@@ -97,10 +90,7 @@ async def update_chat(
 ) -> ChatDTO:
     """Обновляет `title/is_active`; при `is_active=false` worker не отправляет в чат."""
     _ = request
-    try:
-        return await service.update(chat_primary_key, payload)
-    except NotFoundException as exc:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Chat not found") from exc
+    return await service.update(chat_primary_key, payload)
 
 
 @router.delete("/{chat_primary_key}", status_code=status.HTTP_204_NO_CONTENT)
@@ -112,8 +102,5 @@ async def delete_chat(
 ) -> Response:
     """Удаляет локальную запись Chat из нашей БД."""
     _ = request
-    try:
-        await service.delete(chat_primary_key)
-        return Response(status_code=status.HTTP_204_NO_CONTENT)
-    except NotFoundException as exc:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Chat not found") from exc
+    await service.delete(chat_primary_key)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

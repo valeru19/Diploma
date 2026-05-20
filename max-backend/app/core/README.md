@@ -59,3 +59,12 @@
 ## Пример передачи зависимостей
 `message_router` не создает `MessageService` руками.  
 `container.py` создает `MessageService` и подставляет его в роутер через DI.
+
+## Правила написания кода
+
+Свод: [`документация/ПРАВИЛА_КОДА.md`](../../../документация/ПРАВИЛА_КОДА.md).
+
+- `exceptions.py` — доменные типы для `exception_handlers.py`; не дублировать HTTP-коды в сервисах.
+- JWT/cookie/revocation — в `jwt_token_service.py`, `auth_cookies.py`, `token_revocation_store.py`.
+- `get_current_user` в API зависит от `AuthService` через Dishka, не наоборот.
+- OpenAPI security — `openapi_security.py`; настройки — только через `Settings` / `.env.example`.

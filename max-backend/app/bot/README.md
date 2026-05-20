@@ -37,3 +37,10 @@
 ## Поток доставки
 
 `tasks._send_message_via_max` → `deliver_message_with_media_to_chat` → `MaxApiClient` → обновление `DeliveryQueue` + `BroadcastLog`.
+
+## Правила написания кода
+
+Свод: [`документация/ПРАВИЛА_КОДА.md`](../../../документация/ПРАВИЛА_КОДА.md).
+
+- Клиент MAX — тонкая обёртка HTTP; rate limit и группировка медиа — в `media_delivery.py`, не в роутерах.
+- Ошибки MAX пробрасывать наверх для retry в worker; не глотать исключения без логирования.

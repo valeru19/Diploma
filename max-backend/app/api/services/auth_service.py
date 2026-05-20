@@ -25,6 +25,7 @@ from app.core.token_revocation_store import TokenRevocationStore
 from app.models.user import User
 from app.repositories.auth_user_cache_repository import (
     AuthUserCacheRepository,
+    CachedUserRecord,
     user_to_cache_fields,
 )
 from app.repositories.user_repository import UserRepository
@@ -172,8 +173,6 @@ class AuthService:
         from sqlalchemy.orm import make_transient_to_detached
         from sqlalchemy.orm.attributes import set_committed_value
 
-        from app.repositories.auth_user_cache_repository import CachedUserRecord
-
         assert isinstance(cached, CachedUserRecord)
         now = datetime.now(UTC)
         user = User()
@@ -193,10 +192,7 @@ class AuthService:
     def _ensure_user_is_active(user: User) -> None:
         """Блокирует доступ, если пользователь не прошёл пароль деканата (аналог is_active)."""
         if not user.password_verified:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="Password verification required",
-            )
+            raise UserNotActiveException()
 
     async def authenticate_init_data(self, init_data: str) -> tuple[MaxInitAuthResponseDTO, IssuedAccessToken | None]:
         """Вход по initData; JWT только если password_verified уже true в БД."""

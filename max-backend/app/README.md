@@ -34,7 +34,7 @@
 - **Вход**: `auth_router` → `AuthService` → MAX `initData` + пароль деканата.
 - **Сессия**: JWT в HttpOnly cookie или Bearer; `get_current_user` → Redis fast path → `AuthService`.
 - **Пароль**: `PasswordAttemptGuard` (Redis, по `max_user_id`).
-- **Защита API**: `AUTH_REQUIRED` в `main.py` на messages/chats/deliveries/media/broadcast.
+- **Защита API**: `AUTH_REQUIRED` в `api/routers/registry.py` на messages/chats/deliveries/media/broadcast.
 - **Swagger login**: `POST /auth/max/token`. Сверка: `docs/AUTH_REQUIREMENTS.md`.
 
 ## Важные замечания
@@ -42,3 +42,11 @@
 - Ограничение входящего API-трафика: `slowapi` + Redis (по IP).
 - Фоновая обработка: Celery worker + beat.
 - Схема БД: Alembic + при необходимости dev-совместимость в `main.py`.
+
+## Правила написания кода
+
+Свод: [`документация/ПРАВИЛА_КОДА.md`](../../документация/ПРАВИЛА_КОДА.md).
+
+- Не смешивать слои: `api` не ходит в ORM напрямую; `worker`/`bot` — через сервисы/репозитории.
+- Точка входа HTTP — `main.py` → `api_router` из `registry.py` только.
+- Новые доменные сущности — модель + репозиторий + сервис + DTO + роутер + README слоя.

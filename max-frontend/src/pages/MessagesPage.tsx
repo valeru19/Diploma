@@ -19,6 +19,7 @@ import {
 } from "@/api/messages";
 import { useAuth } from "@/auth/AuthContext";
 import { MediaAttachmentPicker, type MediaPickerItem } from "@/components/MediaAttachmentPicker";
+import { MediaKindIcon } from "@/components/MediaKindIcon";
 import { EmptyState } from "@/components/EmptyState";
 import { TableRowsSkeleton } from "@/components/Skeleton";
 import { extractApiError } from "@/lib/errors";
@@ -35,8 +36,8 @@ function MediaSummary({ message }: { message: MessageDTO }) {
     <ul className="media-file-list media-file-list--inline">
       {message.media_assets.map((asset) => (
         <li key={asset.primary_key} className="media-file-list__item media-file-list__item--compact">
-          <span className="media-file-list__icon" aria-hidden>
-            📎
+          <span className="media-file-list__icon">
+            <MediaKindIcon kind={asset.max_upload_type} size={16} />
           </span>
           <span className="media-file-list__name" title={asset.original_filename}>
             {asset.original_filename}

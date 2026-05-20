@@ -67,7 +67,7 @@ class ChatService:
             raise_if_not_found=False,
         )
         if chat is None:
-            raise NotFoundException()
+            raise NotFoundException("Chat not found")
         return self._to_dto(chat)
 
     async def list_catalog(self) -> list[ChatDTO]:
@@ -138,7 +138,7 @@ class ChatService:
         updates = payload.model_dump(exclude_unset=True)
         chat = await self._chat_repository.update(self._session, primary_key, **updates)
         if chat is None:
-            raise NotFoundException()
+            raise NotFoundException("Chat not found")
         return self._to_dto(chat)
 
     async def delete(self, primary_key: int) -> None:
@@ -146,7 +146,7 @@ class ChatService:
         await self._delivery_queue_repository.delete_by_chat_primary_key(self._session, primary_key)
         deleted = await self._chat_repository.delete(self._session, primary_key)
         if not deleted:
-            raise NotFoundException()
+            raise NotFoundException("Chat not found")
 
     @staticmethod
     def _to_dto(chat: Chat) -> ChatDTO:

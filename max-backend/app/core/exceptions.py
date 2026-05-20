@@ -1,5 +1,9 @@
 class NotFoundException(Exception):
-    """Исключение для случаев, когда сущность не найдена в хранилище."""
+    """Сущность не найдена в хранилище."""
+
+    def __init__(self, detail: str | None = None) -> None:
+        self.detail = detail
+        super().__init__(detail or "Not found")
 
 
 class ValidationException(Exception):
@@ -8,3 +12,7 @@ class ValidationException(Exception):
     def __init__(self, detail: str) -> None:
         self.detail = detail
         super().__init__(detail)
+
+
+class SessionProbeDisabledException(Exception):
+    """Диагностика cookie отключена (AUTH_SESSION_PROBE_ENABLED=false)."""

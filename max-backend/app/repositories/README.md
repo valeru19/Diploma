@@ -32,3 +32,11 @@
 1) через `MessageRepository` проверяет, что Message существует;  
 2) через `ChatRepository` резолвит/создает чаты;  
 3) через `DeliveryQueueRepository` создает записи очереди.
+
+## Правила написания кода
+
+Свод: [`документация/ПРАВИЛА_КОДА.md`](../../../документация/ПРАВИЛА_КОДА.md).
+
+- Только SQL/ORM; без JWT, без Pydantic DTO.
+- Сложные запросы (очередь) — один метод репозитория с docstring (`FOR UPDATE SKIP LOCKED` и т.д.).
+- `AuthUserCacheRepository` — сериализация для fast path, без бизнес-правил пароля.

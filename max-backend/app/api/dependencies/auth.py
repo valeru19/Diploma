@@ -11,6 +11,7 @@ from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from app.api.services.auth_service import AuthService
+from app.core.config import Settings
 from app.models.user import User
 
 # Извлекает Bearer из Authorization; без заголовка — 403 (кнопка Authorize в Swagger).
@@ -48,9 +49,6 @@ async def get_current_user(
     """
     container = request.state.dishka_container
     auth_service = await container.get(AuthService)
-
-    from app.core.config import Settings
-
     settings = await container.get(Settings)
     token = _extract_access_token(
         request,

@@ -1,17 +1,17 @@
 """
 Загрузка медиафайлов в локальное storage для последующей привязки к Message.
 
-Защита: AUTH_REQUIRED в main.py.
+Защита: protected_router в registry.py.
 """
 
 from typing import Annotated
 
 from dishka.integrations.fastapi import DishkaRoute, FromDishka
-from fastapi import APIRouter, File, HTTPException, Request, UploadFile, status
+from fastapi import APIRouter, File, Request, UploadFile, status
 
 from app.api.dto.media import MediaAssetDTO
 from app.api.rate_limiter import limiter, settings
-from app.api.services.media_service import MediaService, MediaUploadValidationError
+from app.api.services.media_service import MediaService
 
 router = APIRouter(
     prefix="/media",
@@ -29,13 +29,4 @@ async def upload_media(
 ) -> MediaAssetDTO:
     """Загрузка медиа в storage/uploads; возвращает media_asset_id для Message."""
     _ = request
-    try:
-        return await service.upload(file)
-    except MediaUploadValidationError as exc:
-        detail = str(exc)
-        status_code = (
-            status.HTTP_413_REQUEST_ENTITY_TOO_LARGE
-            if "exceeds" in detail.lower()
-            else status.HTTP_400_BAD_REQUEST
-        )
-        raise HTTPException(status_code=status_code, detail=detail) from exc
+    return await service.upload(file)

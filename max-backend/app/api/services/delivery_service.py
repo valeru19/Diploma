@@ -128,7 +128,7 @@ class DeliveryService:
             raise_if_not_found=False,
         )
         if message is None:
-            raise NotFoundException()
+            raise NotFoundException("Сообщение не найдено")
 
         chats = await self._ensure_chats_exist(chat_ids)
         chat_primary_keys = [chat.primary_key for chat in chats]
@@ -168,7 +168,7 @@ class DeliveryService:
 
             row = await self._session.get(DeliveryQueue, existing.primary_key)
             if row is None:
-                raise NotFoundException()
+                raise NotFoundException("Элемент очереди не найден")
 
             if existing.status == "pending":
                 row.scheduled_at = normalized_scheduled_at
@@ -212,7 +212,7 @@ class DeliveryService:
             raise_if_not_found=False,
         )
         if queue_item is None:
-            raise NotFoundException()
+            raise NotFoundException("Элемент очереди не найден")
 
         if queue_item.status != "sent":
             await self._delivery_queue_repository.update(
@@ -236,7 +236,7 @@ class DeliveryService:
             raise_if_not_found=False,
         )
         if queue_item is None:
-            raise NotFoundException()
+            raise NotFoundException("Элемент очереди не найден")
         return self._to_dto(queue_item)
 
     async def list_delivery_queue_page(

@@ -1,5 +1,8 @@
 """Health-check для Docker и балансировщика: liveness и readiness."""
 
+from collections.abc import Awaitable
+from typing import cast
+
 from fastapi import APIRouter, Response, status
 from redis.asyncio import Redis
 from sqlalchemy import text
@@ -44,7 +47,7 @@ async def readiness(response: Response) -> dict:
 
     redis = Redis.from_url(settings.redis_url, decode_responses=True)
     try:
-        pong = await redis.ping()
+        pong = await cast(Awaitable[bool], redis.ping())
         checks["redis"] = "ok" if pong else "no pong"
         if not pong:
             ok = False

@@ -8,15 +8,16 @@ HTTP-вход: роутеры, DTO, зависимости авторизаци�
 |---------|------|
 | `dto/` | Pydantic запрос/ответ |
 | `dependencies/` | `get_current_user`, HTTPBearer |
-| `routers/` | Эндпоинты + `dependencies.py` (`AUTH_REQUIRED`) |
+| `exception_handlers.py` | NotFound, Validation, auth/media/message → HTTP |
+| `routers/` | Эндпоинты; `registry.py` — агрегатор маршрутов |
 | `services/` | Бизнес-логика |
 | `rate_limiter.py` | SlowAPI (Redis) |
 
 ## Жизненный цикл запроса
 
-1. `main.py`: для защищённых роутеров — `AUTH_REQUIRED` → `get_current_user`.
+1. `registry.py`: `protected_router` с `AUTH_REQUIRED` → `get_current_user`.
 2. Роутер валидирует DTO, вызывает сервис (Dishka `FromDishka`).
-3. Ответ — DTO; ошибки сервиса → HTTPException.
+3. Ответ — DTO; ошибки сервиса → доменные исключения → `exception_handlers.py` (не `HTTPException` в роутерах).
 
 ## Авторизация
 
@@ -46,3 +47,13 @@ HTTP-вход: роутеры, DTO, зависимости авторизаци�
 2. `POST /messages` → `message_primary_key`
 3. `POST /deliveries/send-now` → id в очереди
 4. `GET /deliveries/{id}` → статус
+
+## Правила написания кода
+
+Свод: [`документация/ПРАВИЛА_КОДА.md`](../../../документация/ПРАВИЛА_КОДА.md).
+
+- Роутеры — только HTTP + DTO + вызов сервиса (`FromDishka`); без `try/except` для доменных ошибок.
+- Ошибки — в `exception_handlers.py`; сервисы бросают исключения из `app/core/exceptions.py` и auth/media.
+- Auth: `dependencies/auth.py` + `routers/dependencies.py` + сборка в `routers/registry.py`.
+- Rate limit — SlowAPI в роутере, guard пароля — в `AuthService`.
+- Docstring на каждом handler; импорты только в начале файла.

@@ -49,3 +49,12 @@ Use-case слой: без HTTP, с репозиториями и внешним�
 - `tests/test_password_attempt_guard.py`
 
 Сверка auth-архитектуры: `docs/AUTH_REQUIREMENTS.md`.
+
+## Правила написания кода
+
+Свод: [`документация/ПРАВИЛА_КОДА.md`](../../../../документация/ПРАВИЛА_КОДА.md).
+
+- Сервис не импортирует FastAPI; не возвращает `Response`/`HTTPException`.
+- Бизнес-ошибки — доменные исключения с понятным `detail` (русский/английский как в API).
+- `AuthService.get_current_user`: Redis → detached rebuild → `merge(load=False)` → БД; контекст `set_current_user_id`.
+- Docstring на нетривиальных методах; новые use-case — тест в `tests/` при нетривиальной логике.

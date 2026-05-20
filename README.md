@@ -50,12 +50,20 @@ npm run dev
 - [Медиа и storage](документация/МЕДИА_И_STORAGE.md)
 - [Retry доставки](документация/RETRY_ОЧЕРЕДИ_ДОСТАВКИ.md)
 
+## Правила написания кода
+
+Полный свод: [`документация/ПРАВИЛА_КОДА.md`](документация/ПРАВИЛА_КОДА.md). Кратко по слоям — в `README.md` каталогов `max-backend/`, `max-frontend/`, `документация/` и подкаталогов `app/*`, `src/`.
+
+- Монорепо локально, три GitLab-репозитория на публикацию; минимальные диффы, импорты только в начале файла.
+- Бэкенд: тонкие роутеры, доменные исключения → `exception_handlers.py`, auth через `registry.py` + `get_current_user` + Redis.
+- Фронт: JWT только в HttpOnly cookie; валидация и иконки медиа согласованы с API.
+
 ## Тесты (бэкенд)
 
 ```powershell
 cd max-backend
 poetry install
-poetry run pytest -q   # 21 тест: tests/ (JWT, guard, очередь, медиа, delivery)
+poetry run pytest -q   # 23 теста: tests/ (JWT, guard, auth cache, очередь, медиа, delivery)
 ```
 
 ## Git (три отдельных репозитория)

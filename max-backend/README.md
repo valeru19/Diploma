@@ -221,5 +221,14 @@ poetry run pytest -q
 | `test_delivery_service.py`, `test_delivery_router_openapi.py` | доставка и OpenAPI |
 | `test_media_validation.py` | лимиты и magic bytes |
 | `test_startup_broadcast.py` | стартовая рассылка |
+| `test_auth_user_cache_rebuild.py` | Redis fast path, detached User |
 
 На Windows с **pyenv-win** нужна выбранная версия Python (в репозитории есть `.python-version` для Poetry), иначе `poetry run` может падать на shim `python.BAT`.
+
+## Правила написания кода
+
+Свод: [`документация/ПРАВИЛА_КОДА.md`](../документация/ПРАВИЛА_КОДА.md). По слоям — `app/**/README.md`.
+
+- Слои: router → service → repository; исключения в `app/api/exception_handlers.py`.
+- Auth: `docs/AUTH_REQUIREMENTS.md`; Redis с AOF для denylist/Celery/cache.
+- Перед push: `poetry run pytest -q`; публикация в GitLab `max-backend`, не корень монорепо.

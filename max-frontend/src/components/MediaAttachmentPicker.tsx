@@ -8,6 +8,7 @@
 import { useId, useRef, type ChangeEvent } from "react";
 
 import type { MediaAssetDTO } from "@/api/media";
+import { MediaKindIcon } from "@/components/MediaKindIcon";
 import {
   MEDIA_ACCEPT,
   MEDIA_HINT,
@@ -47,19 +48,6 @@ function itemKind(item: MediaPickerItem): string {
   }
   const name = item.file?.name ?? "";
   return mediaKindLabel(mediaKindFromFilename(name) ?? "file");
-}
-
-function kindIcon(kind: string): string {
-  switch (kind) {
-    case "Фото":
-      return "🖼";
-    case "Видео":
-      return "🎬";
-    case "Аудио":
-      return "🎵";
-    default:
-      return "📄";
-  }
 }
 
 type MediaAttachmentPickerProps = {
@@ -160,8 +148,8 @@ export function MediaAttachmentPicker({
             const kind = itemKind(item);
             return (
               <li key={item.key} className="media-file-list__item">
-                <span className="media-file-list__icon" aria-hidden>
-                  {kindIcon(kind)}
+                <span className="media-file-list__icon">
+                  <MediaKindIcon kind={kind} />
                 </span>
                 <div className="media-file-list__body">
                   <span className="media-file-list__name" title={itemLabel(item)}>

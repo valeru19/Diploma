@@ -1,7 +1,7 @@
 """
 Очередь доставки: немедленная отправка, планирование, отмена, статус и списки.
 
-Защита: AUTH_REQUIRED в main.py.
+Защита: protected_router в registry.py.
 """
 
 from __future__ import annotations
@@ -9,7 +9,7 @@ from __future__ import annotations
 from typing import Annotated, Literal
 
 from dishka.integrations.fastapi import DishkaRoute, FromDishka
-from fastapi import APIRouter, Body, HTTPException, Path, Query, Request, status
+from fastapi import APIRouter, Body, Path, Query, Request
 
 from app.api.dto.delivery import (
     DeliveryCreateRequestDTO,
@@ -19,7 +19,6 @@ from app.api.dto.delivery import (
 )
 from app.api.rate_limiter import limiter, settings
 from app.api.services.delivery_service import DeliveryService
-from app.core.exceptions import NotFoundException, ValidationException
 
 router = APIRouter(
     prefix="/deliveries",
@@ -35,26 +34,13 @@ async def create_delivery_immediate(
     payload: Annotated[DeliveryCreateRequestDTO, Body()],
     service: FromDishka[DeliveryService],
 ) -> DeliveryCreateResultDTO:
-    """
-    Постановка сообщения в очередь на немедленную отправку.
-
-    Параметры:
-    - **request** (Request): HTTP-запрос (требуется для rate limiter).
-    - **payload** (DeliveryCreateRequestDTO): Идентификатор сообщения и целевые чаты.
-    - **service** (DeliveryService): Сервис очереди доставки из DI.
-
-    Возвращает:
-    - **DeliveryCreateResultDTO**: Результат постановки в очередь (ключи элементов и время).
-    """
+    """Постановка сообщения в очередь на немедленную отправку."""
     _ = request
-    try:
-        return await service.create_immediate_deliveries(
-            message_primary_key=payload.message_primary_key,
-            chat_ids=payload.chat_ids,
-            source=payload.source,
-        )
-    except NotFoundException as exc:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Сообщение не найдено") from exc
+    return await service.create_immediate_deliveries(
+        message_primary_key=payload.message_primary_key,
+        chat_ids=payload.chat_ids,
+        source=payload.source,
+    )
 
 
 @router.post("/schedule", response_model=DeliveryCreateResultDTO)
@@ -64,29 +50,14 @@ async def create_delivery_scheduled(
     payload: Annotated[DeliveryCreateRequestDTO, Body()],
     service: FromDishka[DeliveryService],
 ) -> DeliveryCreateResultDTO:
-    """
-    Планирование отправки сообщения в указанные чаты на будущее время.
-
-    Параметры:
-    - **request** (Request): HTTP-запрос (требуется для rate limiter).
-    - **payload** (DeliveryCreateRequestDTO): Данные доставки, включая scheduled_at.
-    - **service** (DeliveryService): Сервис очереди доставки из DI.
-
-    Возвращает:
-    - **DeliveryCreateResultDTO**: Результат постановки в очередь (ключи элементов и время).
-    """
+    """Планирование отправки сообщения в указанные чаты на будущее время."""
     _ = request
-    try:
-        return await service.create_scheduled_deliveries(
-            message_primary_key=payload.message_primary_key,
-            chat_ids=payload.chat_ids,
-            source=payload.source,
-            scheduled_at=payload.scheduled_at,
-        )
-    except NotFoundException as exc:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Сообщение не найдено") from exc
-    except ValidationException as exc:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=exc.detail) from exc
+    return await service.create_scheduled_deliveries(
+        message_primary_key=payload.message_primary_key,
+        chat_ids=payload.chat_ids,
+        source=payload.source,
+        scheduled_at=payload.scheduled_at,
+    )
 
 
 @router.post(
@@ -99,22 +70,9 @@ async def cancel_delivery_queue_item(
     queue_item_primary_key: Annotated[int, Path(gt=0, description="Внутренний ключ элемента очереди")],
     service: FromDishka[DeliveryService],
 ) -> DeliveryQueueItemDTO:
-    """
-    Отмена элемента очереди доставки, если отправка ещё не завершена.
-
-    Параметры:
-    - **request** (Request): HTTP-запрос (требуется для rate limiter).
-    - **queue_item_primary_key** (int): Внутренний ключ строки DeliveryQueue.
-    - **service** (DeliveryService): Сервис очереди доставки из DI.
-
-    Возвращает:
-    - **DeliveryQueueItemDTO**: Актуальное состояние элемента после отмены.
-    """
+    """Отмена элемента очереди доставки, если отправка ещё не завершена."""
     _ = request
-    try:
-        return await service.cancel_delivery_queue_item(queue_item_primary_key)
-    except NotFoundException as exc:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Элемент очереди не найден") from exc
+    return await service.cancel_delivery_queue_item(queue_item_primary_key)
 
 
 @router.get(
@@ -127,22 +85,9 @@ async def get_delivery_queue_item(
     queue_item_primary_key: Annotated[int, Path(gt=0, description="Внутренний ключ элемента очереди")],
     service: FromDishka[DeliveryService],
 ) -> DeliveryQueueItemDTO:
-    """
-    Получение статуса одного элемента очереди доставки.
-
-    Параметры:
-    - **request** (Request): HTTP-запрос (требуется для rate limiter).
-    - **queue_item_primary_key** (int): Внутренний ключ строки DeliveryQueue.
-    - **service** (DeliveryService): Сервис очереди доставки из DI.
-
-    Возвращает:
-    - **DeliveryQueueItemDTO**: Состояние элемента (статус, попытки, ошибка).
-    """
+    """Статус одного элемента очереди доставки."""
     _ = request
-    try:
-        return await service.get_delivery_queue_item(queue_item_primary_key)
-    except NotFoundException as exc:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Элемент очереди не найден") from exc
+    return await service.get_delivery_queue_item(queue_item_primary_key)
 
 
 @router.get("", response_model=DeliveryQueuePageDTO)
@@ -157,17 +102,6 @@ async def list_delivery_queue(
         Query(description="queue — активная очередь; history — завершённые отправки"),
     ] = "queue",
 ) -> DeliveryQueuePageDTO:
-    """
-    Постраничный список очереди доставки.
-
-    Параметры:
-    - **request** (Request): HTTP-запрос (требуется для rate limiter).
-    - **service** (DeliveryService): Сервис очереди доставки из DI.
-    - **skip** (int): Количество пропускаемых записей.
-    - **limit** (int): Максимум записей на странице (1–100).
-
-    Возвращает:
-    - **DeliveryQueuePageDTO**: Список элементов и общее количество записей.
-    """
+    """Постраничный список очереди доставки."""
     _ = request
     return await service.list_delivery_queue_page(skip=skip, limit=limit, scope=scope)

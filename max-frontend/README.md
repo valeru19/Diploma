@@ -82,3 +82,12 @@ src/
 - Футер: **«При поддержке NextCore»** / ООО «Нексткор».
 - **Тема** — переключатель светлая / тёмная (сохраняется в `localStorage`).
 - Шрифт **Inter** (Google Fonts), подключение в `index.html`.
+
+## Правила написания кода
+
+Свод: [`документация/ПРАВИЛА_КОДА.md`](../документация/ПРАВИЛА_КОДА.md). Карта `src/`: [`src/README.md`](src/README.md).
+
+- JWT только HttpOnly cookie; `withCredentials`; `localStorage` — только тема.
+- API-вызовы в `src/api/*`; страницы не дублируют URL и не хранят токен.
+- Медиа: `MediaKindIcon` (SVG), лимиты в `lib/mediaLimits.ts`.
+- CSS: переменные темы; без `color-mix` в проблемных блоках; совместимость scrollbar.

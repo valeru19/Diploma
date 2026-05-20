@@ -82,7 +82,7 @@ class MessageService:
         await self._replace_media_links(message.primary_key, payload.media_asset_ids)
         loaded = await self._message_repository.get_with_media(self._session, message.primary_key)
         if loaded is None:
-            raise NotFoundException()
+            raise NotFoundException("Message not found")
         return self._to_dto(loaded)
 
     async def get(self, primary_key: int) -> MessageDTO:
@@ -93,7 +93,7 @@ class MessageService:
         """
         message = await self._message_repository.get_with_media(self._session, primary_key)
         if message is None:
-            raise NotFoundException()
+            raise NotFoundException("Message not found")
         return self._to_dto(message)
 
     async def list(self) -> list[MessageDTO]:
@@ -110,13 +110,13 @@ class MessageService:
         """
         message = await self._message_repository.get_with_media(self._session, primary_key)
         if message is None:
-            raise NotFoundException()
+            raise NotFoundException("Message not found")
 
         updates = payload.model_dump(exclude_unset=True, exclude={"media_asset_ids", "media_asset_id"})
         if updates:
             updated = await self._message_repository.update(self._session, primary_key, **updates)
             if updated is None:
-                raise NotFoundException()
+                raise NotFoundException("Message not found")
             message = updated
 
         if payload.media_asset_ids is not None:
@@ -154,7 +154,7 @@ class MessageService:
             raise_if_not_found=False,
         )
         if message is None:
-            raise NotFoundException()
+            raise NotFoundException("Message not found")
         if not self._can_delete_message(message, actor_user_primary_key, actor_max_user_id):
             raise MessageDeleteForbiddenException()
 
@@ -165,7 +165,7 @@ class MessageService:
         await self._broadcast_repository.detach_message(self._session, primary_key)
         deleted = await self._message_repository.delete(self._session, primary_key)
         if not deleted:
-            raise NotFoundException()
+            raise NotFoundException("Message not found")
 
     async def _replace_media_links(self, message_primary_key: int, media_asset_ids: list[int]) -> None:
         """
