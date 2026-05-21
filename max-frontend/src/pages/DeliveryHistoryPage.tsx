@@ -10,7 +10,7 @@ import { broadcastSourceLabel } from "@/lib/broadcastSource";
 import { deliveryStatusBadgeClass, deliveryStatusLabel } from "@/lib/deliveryStatus";
 import { PageErrorToast } from "@/components/PageErrorToast";
 import { extractApiError } from "@/lib/errors";
-import { messagePreview } from "@/lib/text";
+import { formatHistoryMessageLabel } from "@/lib/messageDisplay";
 
 const PAGE_SIZE = 50;
 
@@ -113,7 +113,13 @@ export function DeliveryHistoryPage() {
               <section key={group.chatTitle} className="delivery-history__group">
                 <h3 className="delivery-history__group-title">{group.chatTitle}</h3>
                 <div className="table-wrap table-wrap--history">
-                  <table className="data-table data-table--history data-table--rows-hover data-table--compact">
+                  <table className="data-table data-table--history data-table--rows-hover">
+                    <colgroup>
+                      <col className="delivery-history__col-time" />
+                      <col className="delivery-history__col-status" />
+                      <col className="delivery-history__col-source" />
+                      <col className="delivery-history__col-message" />
+                    </colgroup>
                     <thead>
                       <tr>
                         <th>Время</th>
@@ -124,32 +130,29 @@ export function DeliveryHistoryPage() {
                     </thead>
                     <tbody>
                       {group.rows.map((item) => {
-                        const preview = messagePreview(item.text, 120);
-                        const messageLabel =
-                          item.message_primary_key > 0
-                            ? preview.length > 0
-                              ? `#${item.message_primary_key}: ${preview}`
-                              : `#${item.message_primary_key}`
-                            : preview.length > 0
-                              ? preview
-                              : `Чат ${item.max_chat_id}`;
+                        const messageLabel = formatHistoryMessageLabel(item.text);
+                        const timeLabel = formatEventTime(item);
+                        const sourceLabel = broadcastSourceLabel(item.source);
                         return (
                           <tr key={item.primary_key}>
-                            <td className="muted data-table__nowrap" data-label="Время">
-                              {formatEventTime(item)}
+                            <td className="muted" data-label="Время" title={timeLabel}>
+                              {timeLabel}
                             </td>
                             <td data-label="Статус">
-                              <span className={`badge ${deliveryStatusBadgeClass(item.status)}`}>
+                              <span
+                                className={`badge ${deliveryStatusBadgeClass(item.status)}`}
+                                title={deliveryStatusLabel(item.status)}
+                              >
                                 {deliveryStatusLabel(item.status)}
                               </span>
                             </td>
-                            <td className="muted" data-label="Источник">
-                              {broadcastSourceLabel(item.source)}
+                            <td className="muted" data-label="Источник" title={sourceLabel}>
+                              {sourceLabel}
                             </td>
                             <td
-                              className="delivery-history__message data-table__clip"
+                              className="delivery-history__message"
                               data-label="Сообщение"
-                              title={item.text}
+                              title={item.text.trim() || messageLabel}
                             >
                               {messageLabel}
                             </td>

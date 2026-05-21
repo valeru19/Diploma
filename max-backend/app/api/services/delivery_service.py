@@ -17,6 +17,7 @@ from app.models.message import Message
 from app.repositories.broadcast_repository import BroadcastRepository
 from app.repositories.chat_repository import ChatRepository
 from app.repositories.delivery_queue_repository import DeliveryListScope, DeliveryQueueRepository
+from app.api.services.message_service import MessageService
 from app.repositories.message_repository import MessageRepository
 
 
@@ -325,9 +326,7 @@ class DeliveryService:
         chat: Chat | None,
     ) -> DeliveryQueueItemDTO:
         status = "sent" if log.sent else "failed"
-        text = message.text if message is not None else ""
-        if not text.strip():
-            text = f"({log.source})"
+        text = MessageService.format_history_display_text(message)
         event_at = log.created_at
         return DeliveryQueueItemDTO(
             primary_key=log.primary_key,

@@ -1983,6 +1983,13 @@ button:disabled {
   flex-direction: column;
   gap: 24px;
   margin-top: 12px;
+  width: 100%;
+  min-width: 0;
+}
+
+.delivery-history__group {
+  width: 100%;
+  min-width: 0;
 }
 
 .delivery-history__group-title {
@@ -1993,151 +2000,198 @@ button:disabled {
 
 .table-wrap--history {
   width: 100%;
+  max-width: 100%;
   overflow-x: auto;
 }
 
 .data-table--history {
   table-layout: fixed;
   width: 100%;
-  min-width: 640px;
+  min-width: 680px;
   font-size: 13px;
+}
+
+.data-table--history tbody tr {
+  border-bottom: 1px solid var(--border);
 }
 
 .data-table--history th,
 .data-table--history td {
-  padding: 5px 10px;
+  padding: 7px 12px;
   vertical-align: middle;
-  line-height: 1.3;
+  line-height: 1.35;
+  box-sizing: border-box;
+  border-bottom: none;
+}
+
+@media (min-width: 721px) {
+  .data-table--history th,
+  .data-table--history td {
+    height: 1px;
+  }
+}
+
+.data-table--history thead tr {
+  border-bottom: 1px solid var(--border);
 }
 
 .data-table--history th {
   font-size: 11px;
-  padding-top: 6px;
-  padding-bottom: 6px;
+  font-weight: 600;
+  color: var(--text-muted);
+  white-space: nowrap;
 }
 
 .data-table--history th:nth-child(1),
 .data-table--history td:nth-child(1) {
-  width: 17%;
-  min-width: 128px;
+  width: 9.25rem;
+  padding-right: 6px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .data-table--history th:nth-child(2),
 .data-table--history td:nth-child(2) {
-  width: 12%;
-  min-width: 88px;
+  width: 5.5rem;
+  padding-left: 4px;
+  padding-right: 8px;
+  text-align: left;
+  white-space: nowrap;
 }
 
 .data-table--history th:nth-child(3),
 .data-table--history td:nth-child(3) {
-  width: 18%;
-  min-width: 120px;
+  width: 9rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .data-table--history th:nth-child(4),
 .data-table--history td:nth-child(4) {
-  width: 53%;
-  min-width: 140px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .data-table--history .badge {
+  display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: middle;
   font-size: 11px;
   padding: 2px 8px;
   line-height: 1.25;
+  white-space: nowrap;
 }
 
-.delivery-history__message {
+.data-table--history td.delivery-history__message {
   color: var(--text);
-  max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-@media (max-width: 640px) {
+.delivery-history__col-time {
+  width: 9.25rem;
+}
+
+.delivery-history__col-status {
+  width: 5.5rem;
+}
+
+.delivery-history__col-source {
+  width: 9rem;
+}
+
+.delivery-history__col-message {
+  width: 52%;
+}
+
+/* Узкий экран: карточки на всю ширину (data-label), без colgroup/table min-width */
+@media (max-width: 720px) {
   .table-wrap--history {
     overflow-x: visible;
   }
 
   .data-table--history {
+    display: block;
     min-width: 0;
+    width: 100%;
     table-layout: auto;
   }
 
+  .data-table--history colgroup {
+    display: none;
+  }
+
   .data-table--history thead {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    padding: 0;
-    margin: -1px;
-    overflow: hidden;
-    clip: rect(0, 0, 0, 0);
-    white-space: nowrap;
-    border: 0;
+    display: none;
   }
 
   .data-table--history tbody {
     display: block;
+    width: 100%;
   }
 
   .data-table--history tbody tr {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-areas:
-      "time status"
-      "source source"
-      "message message";
-    gap: 4px 8px;
-    padding: 8px 10px;
-    margin-bottom: 6px;
-    background: var(--bg-surface-2);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    width: 100%;
+    box-sizing: border-box;
+    padding: 10px 12px;
+    margin-bottom: 8px;
     border: 1px solid var(--border);
+    border-bottom: 1px solid var(--border);
     border-radius: var(--radius-control);
+    background: var(--bg-surface-2);
+    height: auto;
   }
 
   .data-table--history tbody td {
-    display: block;
-    width: auto !important;
+    display: grid;
+    grid-template-columns: 5.25rem minmax(0, 1fr);
+    gap: 4px 10px;
+    align-items: center;
+    width: 100% !important;
     min-width: 0 !important;
     max-width: none !important;
-    padding: 0;
-    border-bottom: none;
+    height: auto !important;
+    padding: 0 !important;
+    text-align: left;
+    white-space: normal;
+    overflow: visible;
+    text-overflow: unset;
+  }
+
+  .data-table--history tbody td::before {
+    content: attr(data-label);
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--text-muted);
+    line-height: 1.3;
   }
 
   .data-table--history tbody td:nth-child(1) {
-    grid-area: time;
     font-size: 12px;
   }
 
-  .data-table--history tbody td:nth-child(2) {
-    grid-area: status;
-    justify-self: end;
-    align-self: start;
+  .data-table--history tbody td:nth-child(2) .badge {
+    justify-self: start;
   }
 
-  .data-table--history tbody td:nth-child(3) {
-    grid-area: source;
-    font-size: 12px;
-    padding-top: 2px;
-    border-top: 1px solid var(--border);
-  }
-
-  .data-table--history tbody td:nth-child(4) {
-    grid-area: message;
-    font-size: 12px;
-    padding-top: 2px;
-    border-top: 1px solid var(--border);
+  .data-table--history tbody td.delivery-history__message {
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
   }
 
   .data-table--rows-hover.data-table--history tbody tr:hover {
-    background: color-mix(in srgb, var(--accent) 7%, var(--bg-surface-2));
-    box-shadow: inset 3px 0 0 color-mix(in srgb, var(--accent) 55%, transparent);
+    background: var(--table-row-hover-bg);
+    box-shadow: inset 3px 0 0 var(--accent);
   }
 }
 
@@ -2301,6 +2355,148 @@ button:disabled {
 
 .messages-list-card {
   margin-top: 4px;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+}
+
+.messages-list-card .table-wrap--messages {
+  width: 100%;
+  max-width: 100%;
+  margin: 0;
+  overflow-x: auto;
+}
+
+/* Сообщения: узкий экран — карточки на всю ширину */
+@media (max-width: 720px) {
+  .messages-list-card .table-wrap--messages {
+    overflow-x: visible;
+  }
+
+  .messages-list-card .data-table--messages-list {
+    display: block;
+    width: 100%;
+    min-width: 0;
+    border-spacing: 0;
+  }
+
+  .messages-list-card .data-table--messages-list thead {
+    display: none;
+  }
+
+  .messages-list-card .data-table--messages-list tbody {
+    display: block;
+    width: 100%;
+  }
+
+  .messages-list-card .data-table--messages-list tbody tr {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    width: 100%;
+    box-sizing: border-box;
+    padding: 12px;
+    margin-bottom: 10px;
+    border: 1px solid var(--message-row-border);
+    border-radius: 12px;
+    background: var(--bg-surface);
+  }
+
+  .messages-list-card .data-table--messages-list tbody tr:nth-child(even) {
+    background: var(--bg-surface-2);
+  }
+
+  .messages-list-card .data-table--messages-list tbody td {
+    display: grid;
+    grid-template-columns: 5.5rem minmax(0, 1fr);
+    gap: 6px 10px;
+    align-items: start;
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: none !important;
+    padding: 0 !important;
+    border: none !important;
+    border-radius: 0 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+  }
+
+  .messages-list-card .data-table--messages-list tbody td::before {
+    content: attr(data-label);
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--text-muted);
+    line-height: 1.35;
+  }
+
+  .messages-list-card .data-table--messages-list tbody td.data-table__actions {
+    grid-template-columns: 1fr;
+  }
+
+  .messages-list-card .data-table--messages-list tbody td.data-table__actions .row {
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    gap: 8px;
+  }
+
+  .messages-list-card .data-table--messages-list tbody tr:hover td {
+    background: transparent !important;
+    border-color: transparent !important;
+  }
+
+  .messages-list-card .data-table--messages-list tbody tr:hover {
+    background: var(--message-row-hover-bg);
+    box-shadow: inset 4px 0 0 var(--accent);
+  }
+
+  .messages-list-card .data-table--messages-list tbody tr:hover td:first-child {
+    box-shadow: none;
+  }
+
+  .messages-list-card .data-table--messages-list tbody tr.data-table__row--editing {
+    border: 2px solid var(--accent);
+    background: var(--message-edit-bg);
+    box-shadow:
+      0 0 0 1px var(--message-edit-ring),
+      0 8px 24px rgba(15, 23, 42, 0.1);
+  }
+
+  .messages-list-card .data-table--messages-list tbody tr.data-table__row--editing td {
+    border: none !important;
+    box-shadow: none !important;
+  }
+
+  .messages-table__media {
+    min-width: 0;
+    max-width: none;
+  }
+
+  .messages-table__media-inline,
+  .messages-table__view-cell,
+  .messages-table__edit-cell {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .media-file-list--inline {
+    width: 100%;
+  }
+
+  .media-file-list__item--compact {
+    max-width: 100%;
+    box-sizing: border-box;
+  }
+
+  .media-file-list__name {
+    white-space: normal;
+    word-break: break-word;
+  }
+
+  .data-table__actions .row button {
+    flex: 1 1 auto;
+    min-width: 7rem;
+  }
 }
 
 .media-upload-block {

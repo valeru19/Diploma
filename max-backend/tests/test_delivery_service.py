@@ -83,6 +83,8 @@ async def test_list_delivery_queue_page_history_uses_broadcast_logs() -> None:
     log.created_at = event_at
     message = MagicMock()
     message.text = "Привет"
+    message.media_links = []
+    message.media_asset = None
     chat = MagicMock()
     chat.primary_key = 3
     chat.title = "Группа"

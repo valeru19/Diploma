@@ -21,7 +21,7 @@
 - Защита `/auth/max/password`: Redis backoff/lockout + SlowAPI по IP.
 - Очередь в PostgreSQL: **`FOR UPDATE SKIP LOCKED`**, Celery retry при сбоях MAX (`attachment.not.ready` и др.).
 - Медиа: `POST /media/upload`, `storage/uploads`, группировка вложений в MAX (`media_delivery.py`).
-- Фронт: cookie-сессия, `MediaAttachmentPicker`, валидация доставки, «История отправки» (журнал `broadcast_logs`), футер NextCore.
+- Фронт: cookie-сессия, `MediaAttachmentPicker`, валидация доставки, «История отправки» (журнал `broadcast_logs`), адаптив карточек ≤720px (сообщения и история), футер NextCore.
 - Продакшен: `GET /health/ready`, флаги `STARTUP_BROADCAST_ENABLED`, `AUTH_SESSION_PROBE_ENABLED` — см. `max-backend/.env.example`.
 
 Старт разработки: корневой [`README.md`](../README.md).

@@ -28,6 +28,13 @@ theme/*           → светлая/тёмная тема (единственн
 
 - `DeliveryHistoryPage` — `GET /deliveries?scope=history` (данные из `broadcast_logs` на бэкенде).
 - `lib/broadcastSource.ts` — подписи поля `source`; таблица компактная, сообщение в одну строку с `title` для полного текста.
+- `formatHistoryMessageLabel` — только текст/вложения из API, без `#id`.
+
+## Адаптив (mini app, ≤720px)
+
+- `MessagesPage` — список сообщений как карточки (`table-wrap--messages`, `data-label` на ячейках).
+- `DeliveryHistoryPage` — записи истории как карточки; на ширине >720px — таблица с горизонтальной прокруткой при необходимости.
+- Стили: `styles.css` — блоки `.messages-list-card` и `.data-table--history` в `@media (max-width: 720px)`.
 
 ## Поток данных: сообщение с вложениями
 

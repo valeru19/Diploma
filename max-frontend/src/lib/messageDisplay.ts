@@ -20,3 +20,9 @@ export function formatMessageLabel(message: MessageDTO, maxTextLen = 56): string
   }
   return parts.join(" · ");
 }
+
+/** Подпись в истории отправки: только текст и имена файлов из API, без #id. */
+export function formatHistoryMessageLabel(text: string, maxLen = 120): string {
+  const preview = messagePreview(text, maxLen);
+  return preview.length > 0 ? preview : "—";
+}

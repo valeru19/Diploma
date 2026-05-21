@@ -22,6 +22,7 @@ Use-case слой: без HTTP, с репозиториями и внешним�
 ## `MessageService`
 
 - `create` / `update` — текст и вложения (`MessageMediaLink`), проверка автора и media_assets.
+- `format_history_display_text` — текст + имена файлов для колонки «Сообщение» в истории (`scope=history`).
 - `delete` — только автор или admin (`is_admin_max_user_id`); снимает очередь и broadcast-ссылки.
 
 ## `ChatService`

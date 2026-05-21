@@ -230,6 +230,18 @@ class MessageService:
         return [asset.primary_key for asset in cls._ordered_media_assets(message)]
 
     @classmethod
+    def format_history_display_text(cls, message: Message | None) -> str:
+        """Текст и имена вложений для истории отправки (без id и source)."""
+        if message is None:
+            return ""
+        parts: list[str] = []
+        if message.text.strip():
+            parts.append(message.text.strip())
+        for asset in cls._ordered_media_assets(message):
+            parts.append(asset.original_filename)
+        return " · ".join(parts)
+
+    @classmethod
     def _to_dto(cls, message: Message) -> MessageDTO:
         assets = cls._ordered_media_assets(message)
         media_items = [

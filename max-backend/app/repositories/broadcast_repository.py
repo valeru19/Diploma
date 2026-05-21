@@ -1,9 +1,11 @@
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
 from app.models.broadcast_log import BroadcastLog
 from app.models.chat import Chat
 from app.models.message import Message
+from app.models.message_media_link import MessageMediaLink
 from app.repositories.base_repository import BaseRepository
 from app.repositories.sqlalchemy_result import rows_affected
 
@@ -40,6 +42,10 @@ class BroadcastRepository(BaseRepository[BroadcastLog]):
             select(BroadcastLog, Message, Chat)
             .outerjoin(Message, BroadcastLog.message_primary_key == Message.primary_key)
             .outerjoin(Chat, Chat.max_chat_id == BroadcastLog.chat_id)
+            .options(
+                selectinload(Message.media_links).selectinload(MessageMediaLink.media_asset),
+                selectinload(Message.media_asset),
+            )
             .order_by(BroadcastLog.created_at.desc())
             .offset(skip)
             .limit(limit)

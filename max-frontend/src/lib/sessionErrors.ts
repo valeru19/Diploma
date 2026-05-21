@@ -17,13 +17,13 @@ export function shouldEndSessionOnHttpError(status: number | undefined, detail: 
     return false;
   }
   if (
-    lower.includes("not authenticated") ||
+    lower.includes("не аутентифицирован") ||
     lower.includes("требуется авторизация") ||
-    lower.includes("invalid or expired token") ||
     lower.includes("недействительный или просроченный токен") ||
-    lower.includes("token revoked") ||
+    lower.includes("недействительный или просроченный токен") ||
+    lower.includes("токен отозван") ||
     lower.includes("сессия завершена") ||
-    lower.includes("forbidden")
+    lower.includes("доступ запрещен")
   ) {
     return true;
   }

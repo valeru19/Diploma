@@ -207,7 +207,7 @@ export function MessagesPage() {
         ) : messages.length === 0 ? (
           <EmptyState title="Сообщений пока нет" hint="Создайте первое сообщение — оно появится в этом списке." />
         ) : (
-          <div className="table-wrap table-wrap--wide">
+          <div className="table-wrap table-wrap--messages">
             <table className="data-table data-table--rows-hover data-table--messages-list">
               <thead>
                 <tr>
@@ -225,9 +225,11 @@ export function MessagesPage() {
                     ref={editingId === message.primary_key ? editingRowRef : undefined}
                     className={editingId === message.primary_key ? "data-table__row--editing" : undefined}
                   >
-                    <td className="muted data-table__id">#{message.primary_key}</td>
+                    <td className="muted data-table__id" data-label="Id">
+                      #{message.primary_key}
+                    </td>
                     {editingId === message.primary_key ? (
-                      <td colSpan={2} className="messages-table__edit-cell">
+                      <td colSpan={2} className="messages-table__edit-cell" data-label="Содержимое">
                         <div className="message-edit-stack">
                           <textarea
                             id={`message-edit-${message.primary_key}`}
@@ -249,7 +251,7 @@ export function MessagesPage() {
                         </div>
                       </td>
                     ) : tableEditMode ? (
-                      <td colSpan={2} className="messages-table__view-cell">
+                      <td colSpan={2} className="messages-table__view-cell" data-label="Содержимое">
                         <span className="data-table__text">{formatMessageLabel(message)}</span>
                         {message.media_assets?.length ? (
                           <div className="messages-table__media-inline">
@@ -259,16 +261,18 @@ export function MessagesPage() {
                       </td>
                     ) : (
                       <>
-                        <td>
+                        <td data-label="Содержимое">
                           <span className="data-table__text">{formatMessageLabel(message)}</span>
                         </td>
-                        <td className="messages-table__media">
+                        <td className="messages-table__media" data-label="Вложения">
                           <MediaSummary message={message} />
                         </td>
                       </>
                     )}
-                    <td className="muted">{message.author_primary_key ?? "—"}</td>
-                    <td className="data-table__actions">
+                    <td className="muted" data-label="Автор">
+                      {message.author_primary_key ?? "—"}
+                    </td>
+                    <td className="data-table__actions" data-label="Действия">
                       {editingId === message.primary_key ? (
                         <div className="row">
                           <button
