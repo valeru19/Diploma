@@ -46,7 +46,7 @@ class MediaService:
         """
         filename = upload.filename or ""
         if not filename.strip():
-            raise MediaUploadValidationError("Filename is required")
+            raise MediaUploadValidationError("Имя файла обязательно")
 
         try:
             extension = extension_from_filename(filename)

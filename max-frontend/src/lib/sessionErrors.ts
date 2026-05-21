@@ -18,8 +18,11 @@ export function shouldEndSessionOnHttpError(status: number | undefined, detail: 
   }
   if (
     lower.includes("not authenticated") ||
+    lower.includes("требуется авторизация") ||
     lower.includes("invalid or expired token") ||
+    lower.includes("недействительный или просроченный токен") ||
     lower.includes("token revoked") ||
+    lower.includes("сессия завершена") ||
     lower.includes("forbidden")
   ) {
     return true;

@@ -15,7 +15,22 @@ export const MEDIA_FILE_MAX_BYTES = 20 * 1024 * 1024;
 const IMAGE_EXT = new Set([".jpg", ".jpeg", ".png", ".gif", ".webp"]);
 const VIDEO_EXT = new Set([".mp4", ".mov", ".webm", ".mkv"]);
 const AUDIO_EXT = new Set([".mp3", ".wav", ".m4a", ".aac", ".ogg"]);
-const FILE_EXT = new Set([".pdf", ".doc", ".docx", ".txt", ".zip"]);
+const FILE_EXT = new Set([
+  ".pdf",
+  ".xps",
+  ".doc",
+  ".docx",
+  ".xls",
+  ".xlsx",
+  ".ppt",
+  ".pptx",
+  ".odt",
+  ".ods",
+  ".odp",
+  ".rtf",
+  ".txt",
+  ".zip",
+]);
 
 export type MediaUploadKind = "image" | "video" | "audio" | "file";
 
@@ -63,10 +78,10 @@ export function validateMediaFile(file: File): string | null {
 }
 
 export const MEDIA_ACCEPT =
-  ".jpg,.jpeg,.png,.gif,.webp,.mp4,.mov,.webm,.mkv,.mp3,.wav,.m4a,.aac,.ogg,.pdf,.doc,.docx,.txt,.zip";
+  ".jpg,.jpeg,.png,.gif,.webp,.mp4,.mov,.webm,.mkv,.mp3,.wav,.m4a,.aac,.ogg,.pdf,.xps,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.odt,.ods,.odp,.rtf,.txt,.zip";
 
 export const MEDIA_HINT =
-  "До 10 файлов. Несколько фото одного типа — одним сообщением в MAX; документы и смешанные типы (фото + файл) — отдельными сообщениями. Текст — к первому. Лимиты: фото 10 МБ, видео 50 МБ, аудио и файлы 20 МБ.";
+  "До 10 файлов. Фото (в т.ч. WebP), видео, аудио. Документы: PDF, Word, Excel, PowerPoint, OpenDocument, TXT, ZIP. Несколько фото — одним сообщением в MAX; документы и смешанные типы — отдельными. Лимиты: фото 10 МБ, видео 50 МБ, аудио и файлы 20 МБ.";
 
 export const MEDIA_MAX_FILES_PER_MESSAGE = 10;
 

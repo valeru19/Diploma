@@ -53,7 +53,7 @@
 | POST | `/deliveries/schedule` | Запланировать (`scheduled_at`) |
 | POST | `/deliveries/{id}/cancel` | Отменить элемент очереди |
 | GET | `/deliveries/{id}` | Статус элемента |
-| GET | `/deliveries` | Страница очереди (`scope=queue\|history`) |
+| GET | `/deliveries` | Очередь (`scope=queue`) или журнал `broadcast_logs` (`scope=history`) |
 
 ## `media_router.py`
 

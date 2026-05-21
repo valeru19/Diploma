@@ -11,6 +11,10 @@ from app.core.config import Settings, get_settings
 from app.core.exceptions import NotFoundException, ValidationException
 from app.models.chat import Chat
 from app.models.delivery_queue import DeliveryQueue
+from app.models.broadcast_log import BroadcastLog
+from app.models.chat import Chat
+from app.models.message import Message
+from app.repositories.broadcast_repository import BroadcastRepository
 from app.repositories.chat_repository import ChatRepository
 from app.repositories.delivery_queue_repository import DeliveryListScope, DeliveryQueueRepository
 from app.repositories.message_repository import MessageRepository
@@ -33,6 +37,7 @@ class DeliveryService:
         chat_repository: ChatRepository,
         message_repository: MessageRepository,
         delivery_queue_repository: DeliveryQueueRepository,
+        broadcast_repository: BroadcastRepository,
         settings: Settings | None = None,
     ) -> None:
         # ***session: транзакции и flush/commit в рамках одного HTTP-запроса.***
@@ -43,6 +48,8 @@ class DeliveryService:
         self._message_repository = message_repository
         # ***delivery_queue_repository: операции с таблицей DeliveryQueue.***
         self._delivery_queue_repository = delivery_queue_repository
+        # ***broadcast_repository: журнал фактических попыток отправки (BroadcastLog).***
+        self._broadcast_repository = broadcast_repository
         self._settings = settings or get_settings()
 
     async def create_immediate_deliveries(
@@ -248,8 +255,19 @@ class DeliveryService:
     ) -> DeliveryQueuePageDTO:
         """
         queue — активные задачи (ближайшая отправка сверху).
-        history — отправленные/отменённые/ошибки (новые сверху).
+        history — журнал из broadcast_logs (успешные и неудачные попытки, новые сверху).
         """
+        if scope == "history":
+            rows, total = await self._broadcast_repository.list_history_paginated(
+                self._session,
+                skip=skip,
+                limit=limit,
+            )
+            return DeliveryQueuePageDTO(
+                items=[self._broadcast_log_to_dto(log, message, chat) for log, message, chat in rows],
+                total=total,
+            )
+
         queue_items, total = await self._delivery_queue_repository.get_items_paginated(
             self._session,
             skip=skip,
@@ -298,4 +316,30 @@ class DeliveryService:
             status=queue_item.status,
             attempts=queue_item.attempts,
             last_error=queue_item.last_error,
+        )
+
+    @staticmethod
+    def _broadcast_log_to_dto(
+        log: BroadcastLog,
+        message: Message | None,
+        chat: Chat | None,
+    ) -> DeliveryQueueItemDTO:
+        status = "sent" if log.sent else "failed"
+        text = message.text if message is not None else ""
+        if not text.strip():
+            text = f"({log.source})"
+        event_at = log.created_at
+        return DeliveryQueueItemDTO(
+            primary_key=log.primary_key,
+            message_primary_key=log.message_primary_key or 0,
+            chat_primary_key=chat.primary_key if chat is not None else 0,
+            max_chat_id=log.chat_id,
+            chat_title=chat.title if chat is not None else None,
+            text=text,
+            scheduled_at=event_at,
+            delivered_at=event_at,
+            status=status,
+            attempts=1,
+            last_error=None if log.sent else "Ошибка отправки",
+            source=log.source,
         )

@@ -25,6 +25,8 @@
   --error: #b42318;
   --error-bg: #fef2f2;
   --error-border: #fecdca;
+  --error-toast-bg: rgba(254, 242, 242, 0.78);
+  --error-toast-border: rgba(254, 205, 202, 0.65);
 
   --badge-bg: #e8e4ff;
   --badge-text: #4c3d9e;
@@ -81,6 +83,11 @@
   --chat-card-border-hover: rgba(59, 130, 246, 0.38);
   --chat-card-ring-hover: rgba(59, 130, 246, 0.2);
   --border-subtle: rgba(213, 219, 232, 0.85);
+  --message-row-border: #bcc6d8;
+  --message-edit-bg: #eef4ff;
+  --message-edit-ring: rgba(59, 130, 246, 0.28);
+  --message-row-hover-bg: #f2f7ff;
+  --table-row-hover-bg: #f2f7ff;
   --scrollbar-thumb: rgba(90, 98, 112, 0.35);
 
   color: var(--text);
@@ -112,6 +119,8 @@
   --error: #fca5a5;
   --error-bg: rgba(36, 19, 24, 0.92);
   --error-border: #5c2a2e;
+  --error-toast-bg: rgba(36, 19, 24, 0.72);
+  --error-toast-border: rgba(92, 42, 46, 0.55);
 
   --btn-hover-danger-bg: rgba(127, 29, 29, 0.45);
   --btn-hover-danger-border: #f87171;
@@ -149,6 +158,11 @@
   --pill-status-off-border: rgba(248, 113, 113, 0.5);
 
   --border-subtle: rgba(42, 47, 58, 0.9);
+  --message-row-border: rgba(255, 255, 255, 0.2);
+  --message-edit-bg: rgba(59, 130, 246, 0.14);
+  --message-edit-ring: rgba(96, 165, 250, 0.45);
+  --message-row-hover-bg: #1e2838;
+  --table-row-hover-bg: #1e2838;
   --scrollbar-thumb: rgba(156, 163, 175, 0.35);
 
   --btn-glass-bg: rgba(26, 29, 36, 0.72);
@@ -929,6 +943,50 @@ button:disabled {
   margin: 0;
 }
 
+/* Плавающая ошибка вверху viewport (portal → body), видна при любом скролле */
+.page-error-toast {
+  position: fixed;
+  top: calc(var(--app-header-offset, 64px) + 12px);
+  left: 50%;
+  z-index: 300;
+  width: min(720px, calc(100vw - 2.5rem));
+  margin: 0;
+  padding: 18px 24px;
+  border: 1px solid var(--error-toast-border);
+  border-radius: 20px;
+  background: var(--error-toast-bg);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  box-shadow:
+    0 12px 40px rgba(15, 23, 42, 0.14),
+    0 2px 8px rgba(15, 23, 42, 0.06);
+  color: var(--error);
+  pointer-events: none;
+  opacity: 0;
+  transform: translateX(-50%) translateY(-1.5rem);
+  transition:
+    opacity 0.4s ease,
+    transform 0.4s ease;
+}
+
+.page-error-toast--visible {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+}
+
+.page-error-toast--leaving {
+  opacity: 0;
+  transform: translateX(-50%) translateY(-1.5rem);
+}
+
+.page-error-toast__text {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.5;
+  font-weight: 500;
+  text-align: center;
+}
+
 .data-table {
   width: 100%;
   border-collapse: collapse;
@@ -1327,6 +1385,7 @@ button:disabled {
 }
 
 .schedule-picker {
+  contain: layout style;
   margin-top: 6px;
   padding: 14px 16px 16px;
   border-radius: var(--radius-card);
@@ -1378,13 +1437,13 @@ button:disabled {
   align-items: center;
   gap: 10px;
   padding: 8px 10px;
+  min-height: 44px;
   border-radius: var(--radius-control);
   background: var(--bg-surface);
   border: 1px solid var(--border-input);
   transition:
-    border-color var(--duration-ui) var(--ease-ui),
-    box-shadow var(--duration-ui) var(--ease-ui),
-    transform var(--duration-ui) var(--ease-ui);
+    border-color 0.18s var(--ease-ui),
+    background-color 0.18s var(--ease-ui);
 }
 
 .schedule-picker__control:hover {
@@ -1393,7 +1452,8 @@ button:disabled {
 
 .schedule-picker__control:focus-within {
   border-color: var(--accent);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--focus-ring) 22%, transparent);
+  background: var(--bg-surface);
+  box-shadow: inset 0 0 0 1px var(--accent);
 }
 
 .schedule-picker__glyph {
@@ -1413,23 +1473,29 @@ button:disabled {
   font-variant-numeric: tabular-nums;
   padding: 0;
   outline: none;
+  scroll-margin-top: calc(var(--app-header-offset, 64px) + 12px);
+  scroll-margin-bottom: 24px;
 }
 
 .schedule-picker__preview {
   margin-top: 14px;
   padding-top: 12px;
+  min-height: 2.6em;
   border-top: 1px solid var(--border);
   font-size: clamp(15px, 2.5vw, 17px);
   font-weight: 600;
   color: var(--text-strong);
   line-height: 1.35;
+  transition: color 0.15s ease;
 }
 
 .schedule-picker__countdown {
   margin-top: 8px;
+  min-height: 1.35em;
   font-size: 14px;
   font-weight: 600;
   color: var(--accent);
+  transition: color 0.15s ease;
 }
 
 .schedule-picker__countdown--past {
@@ -1933,30 +1999,62 @@ button:disabled {
 .data-table--history {
   table-layout: fixed;
   width: 100%;
-  min-width: 520px;
+  min-width: 640px;
+  font-size: 13px;
+}
+
+.data-table--history th,
+.data-table--history td {
+  padding: 5px 10px;
+  vertical-align: middle;
+  line-height: 1.3;
+}
+
+.data-table--history th {
+  font-size: 11px;
+  padding-top: 6px;
+  padding-bottom: 6px;
 }
 
 .data-table--history th:nth-child(1),
 .data-table--history td:nth-child(1) {
-  width: 24%;
-  min-width: 108px;
+  width: 17%;
+  min-width: 128px;
 }
 
 .data-table--history th:nth-child(2),
 .data-table--history td:nth-child(2) {
-  width: 16%;
-  min-width: 96px;
+  width: 12%;
+  min-width: 88px;
 }
 
 .data-table--history th:nth-child(3),
 .data-table--history td:nth-child(3) {
-  width: 60%;
-  min-width: 180px;
+  width: 18%;
+  min-width: 120px;
+}
+
+.data-table--history th:nth-child(4),
+.data-table--history td:nth-child(4) {
+  width: 53%;
+  min-width: 140px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.data-table--history .badge {
+  font-size: 11px;
+  padding: 2px 8px;
+  line-height: 1.25;
 }
 
 .delivery-history__message {
   color: var(--text);
-  line-height: 1.45;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 @media (max-width: 640px) {
@@ -1990,10 +2088,11 @@ button:disabled {
     grid-template-columns: minmax(0, 1fr) auto;
     grid-template-areas:
       "time status"
+      "source source"
       "message message";
-    gap: 8px 10px;
-    padding: 12px 14px;
-    margin-bottom: 10px;
+    gap: 4px 8px;
+    padding: 8px 10px;
+    margin-bottom: 6px;
     background: var(--bg-surface-2);
     border: 1px solid var(--border);
     border-radius: var(--radius-control);
@@ -2020,9 +2119,20 @@ button:disabled {
   }
 
   .data-table--history tbody td:nth-child(3) {
-    grid-area: message;
-    padding-top: 4px;
+    grid-area: source;
+    font-size: 12px;
+    padding-top: 2px;
     border-top: 1px solid var(--border);
+  }
+
+  .data-table--history tbody td:nth-child(4) {
+    grid-area: message;
+    font-size: 12px;
+    padding-top: 2px;
+    border-top: 1px solid var(--border);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .data-table--rows-hover.data-table--history tbody tr:hover {
@@ -2062,12 +2172,97 @@ button:disabled {
 }
 
 .data-table--rows-hover tbody tr {
-  transition: background-color var(--duration-ui) var(--ease-ui), box-shadow var(--duration-ui) var(--ease-ui);
+  transition: background-color 0.16s var(--ease-ui);
 }
 
 .data-table--rows-hover tbody tr:hover {
-  background: color-mix(in srgb, var(--accent) 7%, var(--bg-surface));
-  box-shadow: inset 3px 0 0 color-mix(in srgb, var(--accent) 55%, transparent);
+  background: var(--table-row-hover-bg);
+}
+
+/* Список сообщений: строки-карточки с читаемыми границами */
+.messages-list-card .data-table--messages-list {
+  border-collapse: separate;
+  border-spacing: 0 8px;
+}
+
+.messages-list-card .data-table--messages-list thead th {
+  border-bottom: 1px solid var(--message-row-border);
+  padding-bottom: 10px;
+}
+
+.messages-list-card .data-table--messages-list tbody td {
+  border-bottom: none;
+  background-color: var(--bg-surface);
+  border-top: 1px solid var(--message-row-border);
+  border-bottom: 1px solid var(--message-row-border);
+  padding-top: 14px;
+  padding-bottom: 14px;
+  transition:
+    background-color 0.16s var(--ease-ui),
+    border-color 0.16s var(--ease-ui),
+    box-shadow 0.16s var(--ease-ui);
+}
+
+.messages-list-card .data-table--messages-list tbody td:first-child {
+  border-left: 1px solid var(--message-row-border);
+  border-top-left-radius: 12px;
+  border-bottom-left-radius: 12px;
+}
+
+.messages-list-card .data-table--messages-list tbody td:last-child {
+  border-right: 1px solid var(--message-row-border);
+  border-top-right-radius: 12px;
+  border-bottom-right-radius: 12px;
+}
+
+.messages-list-card .data-table--messages-list tbody tr:nth-child(even) td {
+  background-color: var(--bg-surface-2);
+}
+
+.messages-list-card .data-table--messages-list tbody tr:hover td {
+  background-color: var(--message-row-hover-bg);
+  border-color: var(--schedule-picker-border-hover);
+}
+
+.messages-list-card .data-table--messages-list tbody tr:hover td:first-child {
+  box-shadow: inset 4px 0 0 var(--accent);
+}
+
+/* Режим редактирования — контрастная «карточка» */
+.messages-list-card .data-table--messages-list tbody tr.data-table__row--editing td {
+  background-color: var(--message-edit-bg);
+  border-top: 2px solid var(--accent);
+  border-bottom: 2px solid var(--accent);
+  border-color: var(--accent);
+  box-shadow:
+    0 0 0 1px var(--message-edit-ring),
+    0 8px 28px rgba(15, 23, 42, 0.12);
+}
+
+.messages-list-card .data-table--messages-list tbody tr.data-table__row--editing td:first-child {
+  border-left-width: 2px;
+  box-shadow:
+    inset 5px 0 0 var(--accent),
+    0 0 0 1px var(--message-edit-ring),
+    0 8px 28px rgba(15, 23, 42, 0.12);
+}
+
+.messages-list-card .data-table--messages-list tbody tr.data-table__row--editing td:last-child {
+  border-right-width: 2px;
+}
+
+:root[data-theme="dark"] .messages-list-card .data-table--messages-list tbody tr.data-table__row--editing td {
+  background-color: var(--message-edit-bg);
+  box-shadow:
+    0 0 0 1px var(--message-edit-ring),
+    0 10px 36px rgba(0, 0, 0, 0.45);
+}
+
+:root[data-theme="dark"] .messages-list-card .data-table--messages-list tbody tr.data-table__row--editing td:first-child {
+  box-shadow:
+    inset 5px 0 0 var(--accent),
+    0 0 0 1px var(--message-edit-ring),
+    0 10px 36px rgba(0, 0, 0, 0.45);
 }
 
 .btn-sync__skeleton {
@@ -2272,5 +2467,40 @@ button:disabled {
 .message-edit-stack {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 10px;
+}
+
+.data-table__row--editing .message-edit-stack {
+  padding: 4px 2px 6px;
+}
+
+.data-table__row--editing .data-table__edit-text {
+  border-color: var(--border-input);
+  background: var(--bg-surface);
+}
+
+.data-table__row--editing td {
+  vertical-align: top;
+}
+
+.messages-table__edit-cell,
+.messages-table__view-cell {
+  min-width: 0;
+}
+
+.messages-table__media-inline {
+  margin-top: 8px;
+}
+
+.message-edit-stack .media-upload-block--compact {
+  margin-top: 4px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  box-shadow: none;
+}
+
+.chat-card--editing {
+  border-color: var(--accent-muted, rgba(59, 130, 246, 0.45));
+  box-shadow: 0 0 0 1px var(--chat-card-ring-hover, rgba(59, 130, 246, 0.25));
 }

@@ -13,6 +13,10 @@ import { useLocation, useNavigate } from "react-router-dom";
 
 import { authInit, authWithPassword } from "@/api/auth";
 import { useAuth } from "@/auth/AuthContext";
+import {
+  clearLogoutManualLoginFlag,
+  isLogoutManualLoginRequired,
+} from "@/auth/logoutFlag";
 import { getMaxWebAppInfo, readInitDataFromMax, waitForMaxInitData } from "@/auth/maxWebApp";
 import { extractApiError } from "@/lib/errors";
 
@@ -43,6 +47,7 @@ export function AuthPage() {
   const [busy, setBusy] = useState<boolean>(false);
   const [sdkInfo, setSdkInfo] = useState(() => getMaxWebAppInfo());
   const autoInitAttempted = useRef(false);
+  const [loggedOutHint, setLoggedOutHint] = useState(() => isLogoutManualLoginRequired());
 
   const { markAuthenticated, isAuthenticated } = useAuth();
   const navigate = useNavigate();
@@ -55,6 +60,9 @@ export function AuthPage() {
     if (!ok) {
       setError(COOKIE_SESSION_ERROR);
       startAutoInitCooldown();
+    } else {
+      clearLogoutManualLoginFlag();
+      setLoggedOutHint(false);
     }
     return ok;
   };
@@ -85,7 +93,8 @@ export function AuthPage() {
       phase !== "init" ||
       busy ||
       autoInitAttempted.current ||
-      isAutoInitOnCooldown()
+      isAutoInitOnCooldown() ||
+      isLogoutManualLoginRequired()
     ) {
       return;
     }
@@ -115,6 +124,8 @@ export function AuthPage() {
 
   const submitInit = async (event: FormEvent) => {
     event.preventDefault();
+    clearLogoutManualLoginFlag();
+    setLoggedOutHint(false);
     setError(null);
     if (!initData.trim()) {
       setError("initData пустой. Откройте mini app внутри MAX или вставьте initData вручную.");
@@ -157,6 +168,11 @@ export function AuthPage() {
       <p className="muted auth-hint">
         Сессия хранится в защищённой HttpOnly cookie. Токен не сохраняется в localStorage.
       </p>
+      {loggedOutHint && (
+        <p className="muted auth-hint auth-hint--logout">
+          Вы вышли из учётной записи. Нажмите «Продолжить» — затем потребуется ввести секретный ключ деканата.
+        </p>
+      )}
       {phase === "init" && (
         <form onSubmit={submitInit}>
           <label htmlFor="auth-init-data">initData</label>

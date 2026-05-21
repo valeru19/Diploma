@@ -6,7 +6,9 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { DeliveryQueueItemDTO, listDeliveriesPage } from "@/api/deliveries";
 import { EmptyState } from "@/components/EmptyState";
 import { TableRowsSkeleton } from "@/components/Skeleton";
+import { broadcastSourceLabel } from "@/lib/broadcastSource";
 import { deliveryStatusBadgeClass, deliveryStatusLabel } from "@/lib/deliveryStatus";
+import { PageErrorToast } from "@/components/PageErrorToast";
 import { extractApiError } from "@/lib/errors";
 import { messagePreview } from "@/lib/text";
 
@@ -72,16 +74,7 @@ export function DeliveryHistoryPage() {
 
   return (
     <>
-      {error && (
-        <div className="card card--flash-error">
-          <div className="error">{error}</div>
-          <div className="row row--actions-sm">
-            <button type="button" className="secondary btn-hover-danger" onClick={() => setError(null)}>
-              Закрыть
-            </button>
-          </div>
-        </div>
-      )}
+      <PageErrorToast message={error} onDismiss={() => setError(null)} />
 
       <div className="card card--surface">
         <div className="card__head">
@@ -110,18 +103,22 @@ export function DeliveryHistoryPage() {
         {loading ? (
           <TableRowsSkeleton rows={8} />
         ) : grouped.length === 0 ? (
-          <EmptyState title="История пуста" hint="Здесь появятся отправленные, отменённые и неудачные доставки." />
+          <EmptyState
+            title="История пуста"
+            hint="Здесь появятся успешные и неудачные попытки отправки из журнала broadcast_logs."
+          />
         ) : (
           <div className="delivery-history">
             {grouped.map((group) => (
               <section key={group.chatTitle} className="delivery-history__group">
                 <h3 className="delivery-history__group-title">{group.chatTitle}</h3>
                 <div className="table-wrap table-wrap--history">
-                  <table className="data-table data-table--history data-table--rows-hover">
+                  <table className="data-table data-table--history data-table--rows-hover data-table--compact">
                     <thead>
                       <tr>
                         <th>Время</th>
                         <th>Статус</th>
+                        <th>Источник</th>
                         <th>Сообщение</th>
                       </tr>
                     </thead>
@@ -129,9 +126,13 @@ export function DeliveryHistoryPage() {
                       {group.rows.map((item) => {
                         const preview = messagePreview(item.text, 120);
                         const messageLabel =
-                          preview.length > 0
-                            ? `#${item.message_primary_key}: ${preview}`
-                            : `#${item.message_primary_key}`;
+                          item.message_primary_key > 0
+                            ? preview.length > 0
+                              ? `#${item.message_primary_key}: ${preview}`
+                              : `#${item.message_primary_key}`
+                            : preview.length > 0
+                              ? preview
+                              : `Чат ${item.max_chat_id}`;
                         return (
                           <tr key={item.primary_key}>
                             <td className="muted data-table__nowrap" data-label="Время">
@@ -142,8 +143,11 @@ export function DeliveryHistoryPage() {
                                 {deliveryStatusLabel(item.status)}
                               </span>
                             </td>
+                            <td className="muted" data-label="Источник">
+                              {broadcastSourceLabel(item.source)}
+                            </td>
                             <td
-                              className="delivery-history__message data-table__text"
+                              className="delivery-history__message data-table__clip"
                               data-label="Сообщение"
                               title={item.text}
                             >

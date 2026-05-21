@@ -21,11 +21,13 @@ import { useAuth } from "@/auth/AuthContext";
 import { MediaAttachmentPicker, type MediaPickerItem } from "@/components/MediaAttachmentPicker";
 import { MediaKindIcon } from "@/components/MediaKindIcon";
 import { EmptyState } from "@/components/EmptyState";
+import { PageErrorToast } from "@/components/PageErrorToast";
 import { TableRowsSkeleton } from "@/components/Skeleton";
 import { extractApiError } from "@/lib/errors";
 import { formatMessageLabel } from "@/lib/messageDisplay";
 import { mediaItemsFromMessage, resolveMediaAssetIds } from "@/lib/uploadMessageMedia";
 import { mediaKindLabel } from "@/lib/mediaLimits";
+import { useScrollToExpandedElement } from "@/lib/useScrollToExpandedElement";
 
 /** Компактный список вложений в колонке таблицы (режим просмотра). */
 function MediaSummary({ message }: { message: MessageDTO }) {
@@ -69,6 +71,7 @@ export function MessagesPage() {
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editingText, setEditingText] = useState<string>("");
   const [editingMedia, setEditingMedia] = useState<MediaPickerItem[]>([]);
+  const editingRowRef = useScrollToExpandedElement<HTMLTableRowElement>(editingId);
 
   const reload = useCallback(async () => {
     setLoadingList(true);
@@ -131,6 +134,8 @@ export function MessagesPage() {
   const canSaveEdit =
     editingId !== null && (editingText.trim().length > 0 || editingMedia.length > 0);
 
+  const tableEditMode = editingId !== null;
+
   const saveEdit = async (primaryKey: number) => {
     if (!canSaveEdit) return;
     setError(null);
@@ -168,16 +173,7 @@ export function MessagesPage() {
 
   return (
     <>
-      {error && (
-        <div className="card card--flash-error">
-          <div className="error">{error}</div>
-          <div className="row row--actions-sm">
-            <button type="button" className="secondary btn-hover-danger" onClick={() => setError(null)}>
-              Закрыть
-            </button>
-          </div>
-        </div>
-      )}
+      <PageErrorToast message={error} onDismiss={() => setError(null)} />
 
       <div className="card card--surface">
         <h2 className="page-section-title">Новое сообщение</h2>
@@ -212,22 +208,26 @@ export function MessagesPage() {
           <EmptyState title="Сообщений пока нет" hint="Создайте первое сообщение — оно появится в этом списке." />
         ) : (
           <div className="table-wrap table-wrap--wide">
-            <table className="data-table data-table--rows-hover">
+            <table className="data-table data-table--rows-hover data-table--messages-list">
               <thead>
                 <tr>
                   <th>Id</th>
-                  <th>Содержимое</th>
-                  <th>Вложения</th>
+                  <th colSpan={tableEditMode ? 2 : 1}>Содержимое</th>
+                  {!tableEditMode && <th>Вложения</th>}
                   <th>Автор</th>
                   <th />
                 </tr>
               </thead>
               <tbody>
                 {messages.map((message) => (
-                  <tr key={message.primary_key}>
+                  <tr
+                    key={message.primary_key}
+                    ref={editingId === message.primary_key ? editingRowRef : undefined}
+                    className={editingId === message.primary_key ? "data-table__row--editing" : undefined}
+                  >
                     <td className="muted data-table__id">#{message.primary_key}</td>
-                    <td>
-                      {editingId === message.primary_key ? (
+                    {editingId === message.primary_key ? (
+                      <td colSpan={2} className="messages-table__edit-cell">
                         <div className="message-edit-stack">
                           <textarea
                             id={`message-edit-${message.primary_key}`}
@@ -247,17 +247,26 @@ export function MessagesPage() {
                             onValidationError={setError}
                           />
                         </div>
-                      ) : (
+                      </td>
+                    ) : tableEditMode ? (
+                      <td colSpan={2} className="messages-table__view-cell">
                         <span className="data-table__text">{formatMessageLabel(message)}</span>
-                      )}
-                    </td>
-                    <td className="messages-table__media">
-                      {editingId === message.primary_key ? (
-                        <span className="muted">см. редактор слева</span>
-                      ) : (
-                        <MediaSummary message={message} />
-                      )}
-                    </td>
+                        {message.media_assets?.length ? (
+                          <div className="messages-table__media-inline">
+                            <MediaSummary message={message} />
+                          </div>
+                        ) : null}
+                      </td>
+                    ) : (
+                      <>
+                        <td>
+                          <span className="data-table__text">{formatMessageLabel(message)}</span>
+                        </td>
+                        <td className="messages-table__media">
+                          <MediaSummary message={message} />
+                        </td>
+                      </>
+                    )}
                     <td className="muted">{message.author_primary_key ?? "—"}</td>
                     <td className="data-table__actions">
                       {editingId === message.primary_key ? (

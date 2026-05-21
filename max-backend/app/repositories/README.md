@@ -14,7 +14,7 @@
 - Содержит CRUD и вспомогательные операции поиска/фильтрации.
 
 ### Конкретные репозитории
-- `BroadcastRepository` — таблица `broadcast_logs`.
+- `BroadcastRepository` — таблица `broadcast_logs`; `list_history_paginated` — страница для `GET /deliveries?scope=history` (join Message, Chat).
 - `ChatRepository` — таблица `chats`.
 - `MessageRepository` — таблица `messages`.
 - `DeliveryQueueRepository` — таблица `delivery_queues`; метод `claim_due_pending_for_dispatch` (диспетчер worker, `FOR UPDATE SKIP LOCKED`).

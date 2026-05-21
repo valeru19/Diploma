@@ -24,15 +24,35 @@ _MAGIC_PREFIXES: list[tuple[bytes, str]] = [
     (b"\xff\xfb", "audio/mpeg"),
     (b"\xff\xf3", "audio/mpeg"),
     (b"\xff\xf2", "audio/mpeg"),
-    (b"RIFF", "audio/wav"),  # уточняется ниже при необходимости
+    (b"RIFF", "audio/wav"),  # уточняется ниже: WEBP или WAVE
+    (b"%PDF", "application/pdf"),
+    (b"PK\x03\x04", "application/zip"),  # docx, xlsx, pptx, odt (OOXML / OpenDocument)
 ]
 
 _ALLOWED_EXTENSIONS: dict[str, set[str]] = {
-    "image": {".jpg", ".jpeg", ".png", ".gif", ".bmp", ".tiff", ".tif", ".heic"},
+    "image": {".jpg", ".jpeg", ".png", ".gif", ".webp", ".bmp", ".tiff", ".tif", ".heic"},
     "video": {".mp4", ".mov", ".mkv", ".webm"},
     "audio": {".mp3", ".wav", ".m4a", ".aac", ".ogg"},
-    "file": {".pdf", ".doc", ".docx", ".txt", ".zip"},
+    "file": {
+        ".pdf",
+        ".xps",
+        ".doc",
+        ".docx",
+        ".xls",
+        ".xlsx",
+        ".ppt",
+        ".pptx",
+        ".odt",
+        ".ods",
+        ".odp",
+        ".rtf",
+        ".txt",
+        ".zip",
+    },
 }
+
+# Расширения документов Office/OpenDocument — содержимое ZIP (OOXML), как у docx.
+_OOXML_ZIP_EXTENSIONS = frozenset({".docx", ".xlsx", ".pptx", ".odt", ".ods", ".odp"})
 
 _EXTENSION_TO_MAX_TYPE: dict[str, str] = {}
 for max_type, extensions in _ALLOWED_EXTENSIONS.items():
@@ -54,11 +74,13 @@ class ValidatedMediaMeta:
 def extension_from_filename(filename: str) -> str:
     lower = filename.lower().strip()
     if "." not in lower:
-        raise MediaValidationError("File must have an extension")
+        raise MediaValidationError("У файла должно быть расширение")
     return lower[lower.rfind(".") :]
 
 
 def sniff_mime_type(header: bytes) -> str | None:
+    if len(header) >= 12 and header[:4] == b"RIFF" and header[8:12] == b"WEBP":
+        return "image/webp"
     for prefix, mime in _MAGIC_PREFIXES:
         if header.startswith(prefix):
             if mime == "audio/wav" and len(header) >= 12 and header[8:12] != b"WAVE":
@@ -72,7 +94,7 @@ def sniff_mime_type(header: bytes) -> str | None:
 def validate_extension(extension: str) -> str:
     ext = extension.lower()
     if ext not in _EXTENSION_TO_MAX_TYPE:
-        raise MediaValidationError(f"Extension {ext} is not allowed")
+        raise MediaValidationError(f"Расширение «{ext}» не поддерживается")
     return _EXTENSION_TO_MAX_TYPE[ext]
 
 
@@ -108,7 +130,7 @@ def read_stream_with_limit(
             header = chunk[:64]
         total += len(chunk)
         if total > max_bytes:
-            raise MediaValidationError(f"File exceeds maximum size ({max_bytes} bytes)")
+            raise MediaValidationError(f"Размер файла превышает допустимый лимит ({max_bytes} байт)")
     return header, total
 
 
@@ -133,21 +155,27 @@ def validate_uploaded_file(
         file_max=file_max_bytes,
     )
     if total_bytes > limit:
-        raise MediaValidationError(f"File exceeds limit for {max_upload_type} ({limit} bytes)")
+        raise MediaValidationError(
+            f"Размер файла превышает лимит для типа «{max_upload_type}» ({limit} байт)"
+        )
 
     detected_mime = sniff_mime_type(header)
     if detected_mime is None:
         if max_upload_type == "file" and extension in _ALLOWED_EXTENSIONS["file"]:
             detected_mime = "application/octet-stream"
         else:
-            raise MediaValidationError("Could not detect file type from content (magic bytes)")
+            raise MediaValidationError("Не удалось определить тип файла по содержимому")
 
     if max_upload_type == "image" and not detected_mime.startswith("image/"):
-        raise MediaValidationError("File content does not match image extension")
+        raise MediaValidationError("Содержимое файла не соответствует расширению изображения")
     if max_upload_type == "video" and not detected_mime.startswith("video/"):
-        raise MediaValidationError("File content does not match video extension")
+        raise MediaValidationError("Содержимое файла не соответствует расширению видео")
     if max_upload_type == "audio" and not detected_mime.startswith("audio/"):
-        raise MediaValidationError("File content does not match audio extension")
+        raise MediaValidationError("Содержимое файла не соответствует расширению аудио")
+    if extension == ".pdf" and not header.startswith(b"%PDF"):
+        raise MediaValidationError("Содержимое файла не соответствует формату PDF")
+    if extension in _OOXML_ZIP_EXTENSIONS and detected_mime != "application/zip":
+        raise MediaValidationError("Содержимое файла не соответствует формату документа Office")
 
     return ValidatedMediaMeta(
         mime_type=detected_mime,

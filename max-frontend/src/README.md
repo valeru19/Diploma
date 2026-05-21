@@ -21,7 +21,13 @@ theme/*           → светлая/тёмная тема (единственн
 1. JWT **не** хранится в `localStorage` — только **HttpOnly cookie** (`withCredentials: true` в `api/client.ts`).
 2. После `POST /auth/max/init` или `/password` сервер выставляет cookie; фронт вызывает `GET /auth/max/me` и кладёт результат в `AuthContext`.
 3. При **401** (и части **403** про токен) interceptor вызывает `logout` + редирект на `/auth` (`sessionErrors.ts`).
-4. `AuthPage` читает `window.WebApp.initData` из MAX SDK (`maxWebApp.ts`).
+4. После **«Выйти»** бэкенд сбрасывает `password_verified` — повторный вход только через initData + секретный ключ (без авто-входа, см. `logoutFlag.ts`).
+5. `AuthPage` читает `window.WebApp.initData` из MAX SDK (`maxWebApp.ts`).
+
+## История отправки
+
+- `DeliveryHistoryPage` — `GET /deliveries?scope=history` (данные из `broadcast_logs` на бэкенде).
+- `lib/broadcastSource.ts` — подписи поля `source`; таблица компактная, сообщение в одну строку с `title` для полного текста.
 
 ## Поток данных: сообщение с вложениями
 

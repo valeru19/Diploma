@@ -13,7 +13,7 @@ Use-case слой: без HTTP, с репозиториями и внешним�
 | `authenticate_init_data` | HMAC initData, upsert User; JWT только при `password_verified` |
 | `authenticate_with_password` | Guard → пароль → `password_verified` → JWT |
 | `session_from_user` | DTO для `/me` |
-| `revoke_access_token` | Logout: `jti` в Redis denylist |
+| `revoke_access_token` | Logout: denylist `jti` + `password_verified=false` + сброс Redis-кэша |
 | `_upsert_user_from_init_data` | Синхронизация профиля MAX в `users` |
 | `_issue_token` | PyJWT access token |
 
@@ -33,7 +33,7 @@ Use-case слой: без HTTP, с репозиториями и внешним�
 ## `DeliveryService`
 
 - `create_immediate_deliveries` / `create_scheduled_deliveries` — постановка в `DeliveryQueue`.
-- `cancel_delivery_queue_item`, `get_delivery_queue_item`, `list_delivery_queue_page`.
+- `cancel_delivery_queue_item`, `get_delivery_queue_item`, `list_delivery_queue_page` (`scope=queue` — очередь; `scope=history` — `broadcast_logs` через `_broadcast_log_to_dto`).
 
 ## `MediaService`
 

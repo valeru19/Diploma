@@ -16,12 +16,12 @@
 
 ## Актуальные возможности (кратко)
 
-- REST API: сообщения (текст + несколько вложений), беседы, очередь и история доставки, стартовая рассылка.
+- REST API: сообщения (текст + несколько вложений), беседы, очередь доставки (`scope=queue`), **история из `broadcast_logs`** (`scope=history`), стартовая рассылка.
 - Авторизация MAX Mini App: `initData`, пароль деканата, **JWT в HttpOnly cookie** (mini app) или Bearer (`POST /auth/max/token` для Swagger); `get_current_user` + Redis fast path; см. `max-backend/docs/AUTH_REQUIREMENTS.md`.
 - Защита `/auth/max/password`: Redis backoff/lockout + SlowAPI по IP.
 - Очередь в PostgreSQL: **`FOR UPDATE SKIP LOCKED`**, Celery retry при сбоях MAX (`attachment.not.ready` и др.).
 - Медиа: `POST /media/upload`, `storage/uploads`, группировка вложений в MAX (`media_delivery.py`).
-- Фронт: cookie-сессия, `MediaAttachmentPicker`, валидация доставки, «История отправки», футер NextCore.
+- Фронт: cookie-сессия, `MediaAttachmentPicker`, валидация доставки, «История отправки» (журнал `broadcast_logs`), футер NextCore.
 - Продакшен: `GET /health/ready`, флаги `STARTUP_BROADCAST_ENABLED`, `AUTH_SESSION_PROBE_ENABLED` — см. `max-backend/.env.example`.
 
 Старт разработки: корневой [`README.md`](../README.md).
@@ -45,6 +45,7 @@
 - `ОЧЕРЕДЬ_ДОСТАВКИ_FOR_UPDATE_SKIP_LOCKED.md` — реляционная очередь.
 - `МЕДИА_И_STORAGE.md` — загрузка и доставка медиа в MAX.
 - `RETRY_ОЧЕРЕДИ_ДОСТАВКИ.md` — Celery retry/backoff.
+- `ИСТОРИЯ_ОТПРАВКИ.md` — экран истории и `scope=history`.
 - `ПРАВИЛА_КОДА.md` — свод правил разработки (бэкенд, фронт, Git).
 - `СВЕРКА_ЗАМЕЧАНИЙ_РЕВЬЮ.md` — чеклист ревью.
 - `ngrok_инструкция.md` — локальный mini app через ngrok (cookie, не Bearer в localStorage).

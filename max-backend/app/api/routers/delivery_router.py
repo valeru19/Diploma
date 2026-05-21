@@ -99,7 +99,7 @@ async def list_delivery_queue(
     limit: Annotated[int, Query(ge=1, le=100, description="Размер страницы")] = 100,
     scope: Annotated[
         Literal["queue", "history"],
-        Query(description="queue — активная очередь; history — завершённые отправки"),
+        Query(description="queue — активная очередь; history — журнал из broadcast_logs"),
     ] = "queue",
 ) -> DeliveryQueuePageDTO:
     """Постраничный список очереди доставки."""

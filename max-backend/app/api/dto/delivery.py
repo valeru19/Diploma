@@ -72,6 +72,8 @@ class DeliveryQueueItemDTO(BaseModel):
     status: str
     attempts: int
     last_error: str | None
+    # source: источник попытки (delivery_worker, web, startup); заполняется для scope=history.
+    source: str | None = None
 
 
 class DeliveryQueuePageDTO(BaseModel):

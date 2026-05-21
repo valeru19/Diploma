@@ -19,6 +19,7 @@
 | 11 | Swagger: login + Authorize | `POST /auth/max/token` (summary «Login»), `configure_openapi_bearer_security` |
 | 12 | HttpOnly cookie для mini app | `_extract_access_token` (cookie приоритетнее Bearer) |
 | 13 | Без ролевых зависимостей (пока) | `platform_admin_required` и аналоги **не** добавлены (по договорённости) |
+| 14 | После logout — повторный вход с паролем | `revoke_access_token`: denylist + `password_verified=false` + сброс Redis-кэша |
 
 ## Частично / отличия от эталона
 

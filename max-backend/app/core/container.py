@@ -159,6 +159,7 @@ class AppProvider(Provider):
         chat_repository: ChatRepository,
         message_repository: MessageRepository,
         delivery_queue_repository: DeliveryQueueRepository,
+        broadcast_repository: BroadcastRepository,
         settings: Settings,
     ) -> DeliveryService:
         """Собирает DeliveryService для API-операций очереди доставки."""
@@ -167,6 +168,7 @@ class AppProvider(Provider):
             chat_repository=chat_repository,
             message_repository=message_repository,
             delivery_queue_repository=delivery_queue_repository,
+            broadcast_repository=broadcast_repository,
             settings=settings,
         )
 

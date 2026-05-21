@@ -58,7 +58,7 @@ async def get_current_user(
     if not token:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Not authenticated",
+            detail="Требуется авторизация",
             headers={"WWW-Authenticate": "Bearer"},
         )
     return await auth_service.get_current_user(token)

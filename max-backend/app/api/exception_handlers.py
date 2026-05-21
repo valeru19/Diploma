@@ -45,7 +45,7 @@ def register_exception_handlers(app: FastAPI) -> None:
     ) -> JSONResponse:
         return JSONResponse(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            content={"detail": "Invalid MAX initData"},
+            content={"detail": "Неверные данные initData MAX"},
         )
 
     @app.exception_handler(InvalidDeanPasswordException)
@@ -54,7 +54,7 @@ def register_exception_handlers(app: FastAPI) -> None:
     ) -> JSONResponse:
         return JSONResponse(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            content={"detail": "Invalid access password"},
+            content={"detail": "Неверный ключ доступа"},
         )
 
     @app.exception_handler(PasswordAttemptBlockedException)
@@ -63,7 +63,7 @@ def register_exception_handlers(app: FastAPI) -> None:
     ) -> JSONResponse:
         return JSONResponse(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-            content={"detail": "Too many password attempts"},
+            content={"detail": "Слишком много попыток ввода пароля. Повторите позже"},
             headers={"Retry-After": str(exc.retry_after_seconds)},
         )
 
@@ -71,14 +71,14 @@ def register_exception_handlers(app: FastAPI) -> None:
     async def user_not_active_handler(_request: Request, _exc: UserNotActiveException) -> JSONResponse:
         return JSONResponse(
             status_code=status.HTTP_403_FORBIDDEN,
-            content={"detail": "Password verification required"},
+            content={"detail": "Требуется подтверждение пароля деканата"},
         )
 
     @app.exception_handler(InvalidAuthorException)
     async def invalid_author_handler(_request: Request, _exc: InvalidAuthorException) -> JSONResponse:
         return JSONResponse(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            content={"detail": "author_primary_key does not exist"},
+            content={"detail": "Указанный автор сообщения не найден"},
         )
 
     @app.exception_handler(InvalidMediaAssetException)
@@ -87,7 +87,7 @@ def register_exception_handlers(app: FastAPI) -> None:
     ) -> JSONResponse:
         return JSONResponse(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            content={"detail": "media_asset_id does not exist"},
+            content={"detail": "Вложение с указанным идентификатором не найдено"},
         )
 
     @app.exception_handler(MessageDeleteForbiddenException)
@@ -106,7 +106,7 @@ def register_exception_handlers(app: FastAPI) -> None:
         detail = str(exc)
         status_code = (
             status.HTTP_413_REQUEST_ENTITY_TOO_LARGE
-            if "exceeds" in detail.lower()
+            if "превышает" in detail.lower() or "exceeds" in detail.lower()
             else status.HTTP_400_BAD_REQUEST
         )
         return JSONResponse(status_code=status_code, content={"detail": detail})

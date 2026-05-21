@@ -86,7 +86,7 @@ class AuthService:
         except JwtTokenError as exc:
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="Invalid or expired token",
+                detail="Недействительный или просроченный токен",
                 headers={"WWW-Authenticate": "Bearer"},
             ) from exc
 
@@ -95,14 +95,14 @@ class AuthService:
         if not isinstance(jti, str) or not isinstance(exp, int):
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="Invalid or expired token",
+                detail="Недействительный или просроченный токен",
                 headers={"WWW-Authenticate": "Bearer"},
             )
 
         if await self._revocation.is_revoked(jti):
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="Token revoked",
+                detail="Сессия завершена (выход из системы)",
                 headers={"WWW-Authenticate": "Bearer"},
             )
 
@@ -133,7 +133,7 @@ class AuthService:
             if merged is None:
                 raise HTTPException(
                     status_code=status.HTTP_401_UNAUTHORIZED,
-                    detail="User not found",
+                    detail="Пользователь не найден",
                     headers={"WWW-Authenticate": "Bearer"},
                 )
             return merged
@@ -147,13 +147,13 @@ class AuthService:
         except NotFoundException as exc:
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="User not found",
+                detail="Пользователь не найден",
                 headers={"WWW-Authenticate": "Bearer"},
             ) from exc
         if user is None:
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="User not found",
+                detail="Пользователь не найден",
                 headers={"WWW-Authenticate": "Bearer"},
             )
         try:
@@ -254,9 +254,10 @@ class AuthService:
 
     async def revoke_access_token(self, access_token: str) -> None:
         """
-        Отзывает текущий access-токен: jti попадает в Redis denylist до exp.
+        Выход: отзыв JWT, сброс password_verified, очистка кэша пользователя.
 
-        Вызывается при logout; невалидный токен игнорируется (идемпотентный logout).
+        После logout повторный вход по initData требует пароль деканата (password_required).
+        Невалидный токен игнорируется (идемпотентный logout).
         """
         try:
             payload = self._jwt.decode_access_token(access_token)
@@ -265,10 +266,27 @@ class AuthService:
 
         jti = payload.get("jti")
         exp = payload.get("exp")
+        sub = payload.get("sub")
         if not isinstance(jti, str) or not isinstance(exp, int):
             return
 
         await self._revocation.revoke(jti, exp)
+
+        if not isinstance(sub, str) or not sub.isdigit():
+            return
+
+        user_primary_key = int(sub)
+        updated = await self._user_repository.update(
+            self._session,
+            user_primary_key,
+            password_verified=False,
+        )
+        if updated is None:
+            logger.warning("Logout: user %s not found for password_verified reset", user_primary_key)
+        try:
+            await self._user_cache.delete_by_user_pk(user_primary_key)
+        except Exception as exc:
+            logger.warning("Logout: failed to clear user cache %s: %s", user_primary_key, exc)
 
     async def _upsert_user_from_init_data(self, init_data: str) -> User:
         """

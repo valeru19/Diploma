@@ -9,7 +9,9 @@ import { useCallback, useEffect, useState } from "react";
 import { ChatDTO, deleteChat, listChats, syncChatsFromMaxPlatform, updateChat } from "@/api/chats";
 import { EmptyState } from "@/components/EmptyState";
 import { ChatsGridSkeleton } from "@/components/Skeleton";
+import { PageErrorToast } from "@/components/PageErrorToast";
 import { extractApiError } from "@/lib/errors";
+import { useScrollToExpandedElement } from "@/lib/useScrollToExpandedElement";
 
 export function ChatsPage() {
   const [chats, setChats] = useState<ChatDTO[]>([]);
@@ -19,6 +21,7 @@ export function ChatsPage() {
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editTitle, setEditTitle] = useState<string>("");
   const [editActive, setEditActive] = useState<boolean>(true);
+  const editingCardRef = useScrollToExpandedElement<HTMLElement>(editingId);
 
   const reload = useCallback(async () => {
     setLoadingList(true);
@@ -94,16 +97,7 @@ export function ChatsPage() {
 
   return (
     <>
-      {error && (
-        <div className="card card--flash-error">
-          <div className="error">{error}</div>
-          <div className="row row--actions-sm">
-            <button type="button" className="secondary btn-hover-danger" onClick={() => setError(null)}>
-              Закрыть
-            </button>
-          </div>
-        </div>
-      )}
+      <PageErrorToast message={error} onDismiss={() => setError(null)} />
 
       <div className="chats-page__toolbar row row--actions-sm">
         <button type="button" className="btn-sync" disabled={busy || loadingList} onClick={() => void refreshCatalogFromMax()}>
@@ -123,7 +117,11 @@ export function ChatsPage() {
         ) : (
           <div className="chat-card-grid">
             {chats.map((chat) => (
-              <article key={chat.primary_key} className="chat-card">
+              <article
+                key={chat.primary_key}
+                ref={editingId === chat.primary_key ? editingCardRef : undefined}
+                className={`chat-card${editingId === chat.primary_key ? " chat-card--editing" : ""}`}
+              >
                 <div className="chat-card__body">
                   {editingId === chat.primary_key ? (
                     <input

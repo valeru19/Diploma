@@ -18,6 +18,7 @@ import { listMaxPlatformChats, type MaxPlatformChatDTO } from "@/api/chats";
 import { listMessages, type MessageDTO } from "@/api/messages";
 import { formatMessageLabel } from "@/lib/messageDisplay";
 import { deliveryStatusBadgeClass, deliveryStatusLabel } from "@/lib/deliveryStatus";
+import { PageErrorToast } from "@/components/PageErrorToast";
 import { extractApiError } from "@/lib/errors";
 import {
   MAX_CHAT_IDS_PER_REQUEST,
@@ -27,6 +28,7 @@ import {
   validateDeliverySelection,
   validateScheduleDate,
 } from "@/lib/validation";
+import { onPickerFocusKeepViewport } from "@/lib/focusScroll";
 import { EmptyState } from "@/components/EmptyState";
 import { FieldsetChatsSkeleton, TableRowsSkeleton } from "@/components/Skeleton";
 
@@ -282,16 +284,7 @@ export function DeliveriesPage() {
 
   return (
     <>
-      {error && (
-        <div className="card card--flash-error deliveries-error-banner">
-          <div className="error">{error}</div>
-          <div className="row row--actions-sm">
-            <button type="button" className="secondary btn-hover-danger" onClick={() => setError(null)}>
-              Закрыть
-            </button>
-          </div>
-        </div>
-      )}
+      <PageErrorToast message={error} onDismiss={() => setError(null)} />
 
       <div className="deliveries-layout">
         <div className="deliveries-layout__col deliveries-layout__col--compose">
@@ -380,6 +373,7 @@ export function DeliveriesPage() {
                         value={scheduleDate}
                         disabled={busy}
                         onChange={(e) => setScheduleDate(e.target.value)}
+                        onFocus={onPickerFocusKeepViewport}
                       />
                     </div>
                   </div>
@@ -397,6 +391,7 @@ export function DeliveriesPage() {
                         value={scheduleTime}
                         disabled={busy}
                         onChange={(e) => setScheduleTime(e.target.value)}
+                        onFocus={onPickerFocusKeepViewport}
                       />
                     </div>
                   </div>

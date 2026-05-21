@@ -20,6 +20,7 @@ import {
 import { useLocation, useNavigate } from "react-router-dom";
 
 import { authLogout, fetchAuthSession, type AuthSession } from "@/api/auth";
+import { markLogoutRequiresManualLogin } from "@/auth/logoutFlag";
 import { registerUnauthorizedHandler } from "@/api/client";
 
 interface AuthState {
@@ -52,6 +53,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const logout = useCallback(async () => {
+    markLogoutRequiresManualLogin();
     try {
       await authLogout();
     } catch {

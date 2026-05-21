@@ -80,7 +80,7 @@ class LocalMediaStorage:
                     total += len(chunk)
                     if total > max_bytes:
                         raise LocalMediaStorageError(
-                            f"File exceeds maximum size ({max_bytes} bytes)",
+                            f"Размер файла превышает допустимый лимит ({max_bytes} байт)",
                         )
                     output.write(chunk)
         except Exception:

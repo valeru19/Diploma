@@ -41,7 +41,7 @@ npm run dev
 - Очередь доставки в PostgreSQL, диспетчер **`FOR UPDATE SKIP LOCKED`**, Celery retry при сбоях MAX
 - Медиа: `POST /media/upload`, несколько вложений; в MAX — группировка по типу ([`документация/МЕДИА_И_STORAGE.md`](документация/МЕДИА_И_STORAGE.md))
 - Мониторинг: `GET /health/ready` (БД + Redis)
-- Фронт: валидация `scheduled_at` и chat id; тема UI — единственное использование `localStorage` (не JWT)
+- Фронт: валидация `scheduled_at` и chat id; история отправки из `broadcast_logs`; тема UI — единственное использование `localStorage` (не JWT)
 
 ## Документация
 
@@ -49,6 +49,7 @@ npm run dev
 - [Очередь доставки (SKIP LOCKED)](документация/ОЧЕРЕДЬ_ДОСТАВКИ_FOR_UPDATE_SKIP_LOCKED.md)
 - [Медиа и storage](документация/МЕДИА_И_STORAGE.md)
 - [Retry доставки](документация/RETRY_ОЧЕРЕДИ_ДОСТАВКИ.md)
+- [История отправки (broadcast_logs)](документация/ИСТОРИЯ_ОТПРАВКИ.md)
 
 ## Правила написания кода
 

@@ -2,7 +2,7 @@
  * Очередь доставки: постановка, отмена, список.
  *
  * chat_ids в теле — внешние max_chat_id из MAX (не primary_key таблицы chats).
- * scope=queue | history — активная очередь vs завершённые отправки.
+ * scope=queue | history — активная очередь vs журнал broadcast_logs.
  */
 import { apiClient } from "@/api/client";
 
@@ -18,6 +18,8 @@ export interface DeliveryQueueItemDTO {
   status: string;
   attempts: number;
   last_error: string | null;
+  /** Заполняется для scope=history (источник попытки в broadcast_logs). */
+  source?: string | null;
 }
 
 export interface DeliveryQueuePageDTO {
