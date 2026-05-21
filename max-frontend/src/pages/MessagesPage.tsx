@@ -272,9 +272,9 @@ export function MessagesPage() {
                     <td className="muted" data-label="Автор">
                       {message.author_primary_key ?? "—"}
                     </td>
-                    <td className="data-table__actions" data-label="Действия">
+                    <td className="data-table__actions">
                       {editingId === message.primary_key ? (
-                        <div className="row">
+                        <div className="row" role="group" aria-label="Действия с сообщением">
                           <button
                             type="button"
                             className="secondary btn-hover-success"
@@ -288,7 +288,7 @@ export function MessagesPage() {
                           </button>
                         </div>
                       ) : (
-                        <div className="row">
+                        <div className="row" role="group" aria-label="Действия с сообщением">
                           <button
                             type="button"
                             className="secondary btn-hover-warning"

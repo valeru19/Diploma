@@ -30,11 +30,12 @@ theme/*           → светлая/тёмная тема (единственн
 - `lib/broadcastSource.ts` — подписи поля `source`; таблица компактная, сообщение в одну строку с `title` для полного текста.
 - `formatHistoryMessageLabel` — только текст/вложения из API, без `#id`.
 
-## Адаптив (mini app, ≤720px)
+## Адаптив (mini app)
 
-- `MessagesPage` — список сообщений как карточки (`table-wrap--messages`, `data-label` на ячейках).
-- `DeliveryHistoryPage` — записи истории как карточки; на ширине >720px — таблица с горизонтальной прокруткой при необходимости.
-- Стили: `styles.css` — блоки `.messages-list-card` и `.data-table--history` в `@media (max-width: 720px)`.
+- **`MessagesPage`** — всегда карточки (`messages-list-card`, `data-label` на полях). Кнопки в `td.data-table__actions`: по умолчанию блок справа, столбик (`flex-direction: column`); при **≤480px** — внизу карточки, в ряд на всю ширину (CSS grid `1fr 1fr`). Подпись «Действия» не выводится; у группы кнопок `aria-label`.
+- **`DeliveryHistoryPage`** — при ≤720px карточки с `data-label`; на широком экране — таблица.
+- **Шапка** (`App.tsx`, `styles.css`) — `@container (max-width: 899px)`: логотип сверху, 4 пункта меню 2×2, «Выйти» и `ThemeToggle` справа столбиком.
+- **Прочие кнопки** — `.row` с двумя и более кнопками в один ряд; `--btn-group-max-w` ограничивает растягивание.
 
 ## Поток данных: сообщение с вложениями
 

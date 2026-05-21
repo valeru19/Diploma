@@ -56,6 +56,11 @@
   --radius-control: 12px;
   --radius-button: 18px;
 
+  --btn-pad-y: clamp(6px, 1.4vw, 9px);
+  --btn-pad-x: clamp(10px, 2.2vw, 14px);
+  --btn-min-h: 2.15rem;
+  --btn-group-max-w: 9.5rem;
+
   --btn-glass-bg: rgba(251, 252, 254, 0.78);
   --btn-glass-border: rgba(59, 130, 246, 0.38);
   --btn-primary-top: rgba(59, 130, 246, 0.9);
@@ -274,11 +279,15 @@ a:hover {
 
 .app-header__nav a,
 .app-header nav a {
-  display: inline-block;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
   width: auto;
   max-width: 100%;
+  min-height: var(--btn-min-h);
   white-space: nowrap;
-  padding: clamp(5px, 1.2vw, 7px) clamp(10px, 2.2vw, 14px);
+  padding: var(--btn-pad-y) var(--btn-pad-x);
   border-radius: clamp(12px, 2.8vw, 16px);
   font-size: clamp(12px, 2.2vw, 15px);
   border: 1px solid transparent;
@@ -600,14 +609,18 @@ a:hover {
 
 .page-outlet-frame {
   animation: page-outlet-enter var(--duration-page) var(--ease-out-soft) both;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .app-main {
   flex: 1;
+  min-width: 0;
   padding: clamp(16px, 2.5vw, 32px);
   max-width: min(1520px, 100%);
   width: 100%;
   margin: 0 auto;
+  overflow-x: hidden;
 }
 
 .app-main:has(.deliveries-layout) {
@@ -638,6 +651,8 @@ a:hover {
 }
 
 .card {
+  max-width: 100%;
+  min-width: 0;
   background: var(--bg-surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-card);
@@ -727,8 +742,8 @@ textarea {
 button {
   width: auto;
   max-width: 100%;
-  padding: clamp(7px, 1.6vw, 10px) clamp(12px, 3vw, 18px);
-  font-size: clamp(12px, 2.5vw, 15px);
+  padding: var(--btn-pad-y) var(--btn-pad-x);
+  font-size: clamp(12px, 2.4vw, 14px);
   line-height: 1.25;
   border: 1px solid var(--btn-glass-border);
   border-radius: clamp(14px, 3.2vw, var(--radius-button));
@@ -851,8 +866,45 @@ button:disabled {
 .row {
   display: flex;
   gap: 12px;
-  align-items: center;
+  align-items: stretch;
   flex-wrap: wrap;
+}
+
+/* Группа кнопок в .row — один ряд, умеренная ширина (не на всю строку) */
+.row:has(> button:nth-child(2)) {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: stretch;
+  justify-content: flex-start;
+}
+
+.row:has(> button:nth-child(2)) > button {
+  flex: 1 1 auto;
+  min-width: min(5.5rem, 100%);
+  width: auto;
+  max-width: min(var(--btn-group-max-w), 100%);
+  min-height: var(--btn-min-h);
+}
+
+.row > button:only-child {
+  flex: 0 1 auto;
+  width: auto;
+  max-width: 100%;
+}
+
+.data-table__actions .row:has(> button:nth-child(2)) {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: stretch;
+  justify-content: flex-start;
+}
+
+.data-table__actions .row:has(> button:nth-child(2)) > button {
+  flex: 1 1 auto;
+  min-width: min(5rem, 100%);
+  width: auto;
+  max-width: min(var(--btn-group-max-w), 100%);
+  min-height: var(--btn-min-h);
 }
 
 .muted {
@@ -1020,6 +1072,9 @@ button:disabled {
 
 .data-table__actions .row {
   justify-content: flex-end;
+  align-items: stretch;
+  gap: 8px;
+  min-width: 0;
 }
 
 .data-table__clip {
@@ -1131,153 +1186,193 @@ button:disabled {
   word-break: break-word;
 }
 
-/* Узкая шапка: навигация и «Выйти»/тема — два столбца, пункты меню друг под другом */
-@media (max-width: 768px) {
+/* Шапка: узкий контейнер — логотип сверху; 3 столбца (2×2 навигация слева, действия справа) */
+@container (max-width: 899px) {
   .app-header {
-    align-items: flex-start;
-    gap: 10px 12px;
+    flex-direction: column;
+    align-items: stretch;
+    flex-wrap: nowrap;
+    gap: 10px;
   }
 
   .app-brand {
-    flex: 1 1 100%;
-  }
-
-  .app-brand__broadcast {
-    font-size: clamp(14px, 4vw, 17px);
-  }
-
-  .app-brand__max,
-  .app-brand__sep {
-    font-size: clamp(12px, 3.2vw, 15px);
-  }
-
-  .app-brand__mark {
-    width: clamp(28px, 8vw, 36px);
-    height: auto;
+    flex: 0 0 auto;
+    width: 100%;
+    max-width: 100%;
   }
 
   .app-header__bar {
-    flex: 1 1 100%;
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, min(10rem, 1fr)) minmax(0, min(10rem, 1fr)) auto;
+    grid-template-rows: auto auto;
     align-items: start;
-    gap: 8px clamp(8px, 3vw, 14px);
+    gap: clamp(6px, 1.5vw, 8px) clamp(10px, 2vw, 14px);
+    width: 100%;
+    min-width: 0;
   }
 
   .app-header__nav,
   .app-header nav {
-    display: inline-flex;
-    flex-direction: column;
-    align-items: stretch;
-    flex-wrap: nowrap;
-    gap: clamp(4px, 1.2vw, 6px);
-    width: max-content;
-    max-width: 100%;
+    grid-column: 1 / 3;
+    grid-row: 1 / -1;
+    display: grid;
+    grid-template-columns: subgrid;
+    grid-template-rows: repeat(2, auto);
+    align-content: start;
+    gap: clamp(6px, 1.5vw, 8px) clamp(10px, 2vw, 14px);
+    width: 100%;
+    min-width: 0;
+  }
+
+  .app-header__nav a:nth-child(1),
+  .app-header nav a:nth-child(1) {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .app-header__nav a:nth-child(2),
+  .app-header nav a:nth-child(2) {
+    grid-column: 1;
+    grid-row: 2;
+  }
+
+  .app-header__nav a:nth-child(3),
+  .app-header nav a:nth-child(3) {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .app-header__nav a:nth-child(4),
+  .app-header nav a:nth-child(4) {
+    grid-column: 2;
+    grid-row: 2;
   }
 
   .app-header__nav a,
   .app-header nav a {
-    white-space: nowrap;
-    line-height: 1.25;
+    box-sizing: border-box;
+    width: 100%;
+    max-width: none;
+    justify-self: stretch;
     text-align: center;
-    width: auto;
-    font-size: clamp(11px, 2.8vw, 14px);
-    padding: clamp(5px, 1.5vw, 7px) clamp(10px, 2.4vw, 12px);
+    font-size: clamp(10px, 2.5vw, 13px);
+    padding: clamp(5px, 1.4vw, 7px) clamp(6px, 1.6vw, 10px);
+    line-height: 1.25;
+    min-height: var(--btn-min-h);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .app-header__actions {
+    grid-column: 3;
+    grid-row: 1 / -1;
     margin-left: 0;
     flex-direction: column;
-    align-items: flex-start;
+    align-items: stretch;
+    justify-self: end;
     align-self: start;
-    gap: clamp(5px, 1.4vw, 8px);
-    width: auto;
-    max-width: 100%;
+    width: clamp(4.75rem, 14cqw, 5.75rem);
+    min-width: 4.75rem;
+    gap: clamp(6px, 1.4vw, 8px);
   }
 
   .app-header__logout {
-    width: auto;
-    padding: clamp(5px, 1.4vw, 8px) clamp(10px, 2.4vw, 14px);
-    font-size: clamp(10px, 2.6vw, 13px);
+    box-sizing: border-box;
+    width: 100%;
+    max-width: none;
+    text-align: center;
+    padding: clamp(4px, 1.2vw, 6px) clamp(8px, 2vw, 12px);
+    font-size: clamp(9px, 2.2vw, 12px);
+    line-height: 1.2;
+    min-height: 2rem;
   }
 
   .app-header__actions .theme-toggle {
-    align-self: center;
-    padding: clamp(2px, 0.6vw, 4px);
+    box-sizing: border-box;
+    width: 100%;
+    min-height: 2rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: clamp(3px, 0.8vw, 5px);
   }
 
   .app-header__actions .theme-toggle__track {
-    width: clamp(40px, 11vw, 52px);
-    height: clamp(22px, 6vw, 28px);
+    width: clamp(36px, 10cqw, 46px);
+    height: clamp(20px, 5.5cqw, 24px);
+    margin-inline: auto;
   }
 
   .app-header__actions .theme-toggle__thumb {
-    width: clamp(16px, 4.5vw, 22px);
-    height: clamp(16px, 4.5vw, 22px);
+    width: clamp(14px, 4cqw, 18px);
+    height: clamp(14px, 4cqw, 18px);
   }
 
   :root[data-theme="dark"] .app-header__actions .theme-toggle__thumb {
-    transform: translateX(clamp(16px, 4.8vw, 24px));
+    transform: translateX(clamp(14px, 4.2cqw, 20px));
   }
 
   .app-header__actions .theme-toggle__svg {
-    width: clamp(12px, 3.2vw, 15px);
-    height: clamp(12px, 3.2vw, 15px);
+    width: clamp(11px, 3cqw, 13px);
+    height: clamp(11px, 3cqw, 13px);
   }
 }
 
-@container (max-width: 720px) {
+/* subgrid: запасной вариант — две равные колонки навигации */
+@supports not (grid-template-columns: subgrid) {
+  @container (max-width: 899px) {
+    .app-header__nav,
+    .app-header nav {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+}
+
+/* Широкая шапка: логотип слева в одной строке с навигацией */
+@container (min-width: 900px) {
+  .app-header {
+    flex-direction: row;
+    flex-wrap: nowrap;
+    align-items: center;
+  }
+
+  .app-brand {
+    flex: 0 0 auto;
+  }
+
   .app-header__bar {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: start;
+    display: flex;
+    flex: 1 1 auto;
+    min-width: 0;
+    align-items: center;
   }
 
   .app-header__nav,
   .app-header nav {
-    display: inline-flex;
-    flex-direction: column;
-    align-items: stretch;
-    width: max-content;
-    max-width: 100%;
+    display: flex;
+    flex: 1 1 auto;
+    flex-wrap: nowrap;
+    gap: 8px 10px;
+    min-width: 0;
+  }
+
+  .app-header__nav a,
+  .app-header nav a {
+    flex: 1 1 auto;
+    min-width: 0;
+    max-width: 11.5rem;
+    text-align: center;
   }
 
   .app-header__actions {
-    flex-direction: column;
-    align-items: flex-start;
-    margin-left: 0;
-    align-self: start;
-    width: auto;
+    margin-left: auto;
+    flex-direction: row;
+    align-items: center;
   }
 }
 
 @media (max-width: 520px) {
-  .data-table__actions .row {
-    flex-direction: column;
-    align-items: flex-end;
-    gap: 6px;
-  }
-
-  .data-table__actions button {
-    width: auto;
-    max-width: 100%;
-  }
-
-  .chat-card__actions {
-    flex-wrap: wrap;
-  }
-
-  .chat-card__actions button {
-    width: auto;
-    flex: 0 1 auto;
-  }
-
-  .row.row--actions-sm button,
-  .row.row--actions button {
-    width: auto;
-    flex: 0 1 auto;
-  }
-
   .data-table th,
   .data-table td {
     padding: 8px 10px;
@@ -1362,14 +1457,19 @@ button:disabled {
 
 .deliveries-queue-toolbar {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  align-items: stretch;
   gap: 8px;
   margin-bottom: 12px;
 }
 
 .deliveries-queue-toolbar button {
-  flex: 0 0 auto;
+  flex: 1 1 auto;
+  min-width: min(5rem, 100%);
+  width: auto;
+  max-width: min(var(--btn-group-max-w), 100%);
+  min-height: var(--btn-min-h);
 }
 
 .deliveries-compose-card > .row.row--actions-sm {
@@ -1615,7 +1715,19 @@ button:disabled {
 }
 
 .chat-card__actions {
-  justify-content: flex-end;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  justify-content: stretch;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.chat-card__actions > button {
+  flex: 1 1 auto;
+  min-width: min(5rem, 100%);
+  width: auto;
+  max-width: min(var(--btn-group-max-w), 100%);
+  min-height: var(--btn-min-h);
 }
 
 .chat-card--skeleton {
@@ -1789,7 +1901,8 @@ button:disabled {
 
 .table-wrap {
   width: 100%;
-  overflow-x: hidden;
+  max-width: 100%;
+  overflow-x: auto;
 }
 
 .table-wrap--wide {
@@ -1875,30 +1988,38 @@ button:disabled {
 }
 
 .data-table--queue .data-table__actions {
-  width: 5.75rem;
-  max-width: 5.75rem;
+  width: auto;
+  min-width: 5.75rem;
+  max-width: none;
   padding-left: 8px;
   padding-right: 8px;
   text-align: right;
+  vertical-align: top;
 }
 
 .data-table--queue .data-table__actions .row {
-  flex-direction: row;
+  flex-direction: column;
   flex-wrap: nowrap;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 0;
+  align-items: stretch;
+  justify-content: flex-start;
+  gap: 6px;
+  width: 100%;
+}
+
+.data-table--queue .data-table__actions .row > button {
+  width: 100%;
+  max-width: 100%;
+  min-height: 2.35rem;
 }
 
 .data-table--queue .data-table__actions button {
-  width: auto;
+  width: 100%;
   max-width: 100%;
-  flex: 0 0 auto;
   padding: 4px 9px;
   font-size: 11px;
   line-height: 1.25;
   border-radius: 8px;
-  min-height: 26px;
+  min-height: 2.35rem;
   white-space: nowrap;
 }
 
@@ -2219,18 +2340,47 @@ button:disabled {
   }
 }
 
-/* Очередь доставки: кнопки в строках не растягивать на всю ячейку */
-.data-table--queue .data-table__actions .row {
-  flex-direction: row;
-  align-items: center;
-}
-
 .data-table--rows-hover tbody tr {
   transition: background-color 0.16s var(--ease-ui);
 }
 
 .data-table--rows-hover tbody tr:hover {
   background: var(--table-row-hover-bg);
+}
+
+/* Сообщения — режим 1: кнопки справа столбиком (по умолчанию) */
+.data-table--messages-list .data-table__actions .row {
+  display: flex;
+  flex-direction: column;
+  flex-wrap: nowrap;
+  gap: 8px;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  justify-content: flex-start;
+  align-items: stretch;
+}
+
+.data-table--messages-list .data-table__actions .row > button {
+  flex: 0 0 auto;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  min-height: var(--btn-min-h);
+  box-sizing: border-box;
+}
+
+.data-table--messages-list .data-table__actions .row > .data-table__hint {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  min-height: var(--btn-min-h);
+  margin: 0;
+  box-sizing: border-box;
 }
 
 /* Список сообщений: строки-карточки с читаемыми границами */
@@ -2368,134 +2518,181 @@ button:disabled {
   overflow-x: auto;
 }
 
-/* Сообщения: узкий экран — карточки на всю ширину */
-@media (max-width: 720px) {
-  .messages-list-card .table-wrap--messages {
-    overflow-x: visible;
-  }
+/* Сообщения — режим 1: карточка, данные слева, «Действия» справа столбиком */
+.messages-list-card .table-wrap--messages {
+  overflow-x: visible;
+}
 
-  .messages-list-card .data-table--messages-list {
-    display: block;
-    width: 100%;
-    min-width: 0;
-    border-spacing: 0;
-  }
+.messages-list-card .data-table--messages-list {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  border-spacing: 0;
+}
 
-  .messages-list-card .data-table--messages-list thead {
-    display: none;
-  }
+.messages-list-card .data-table--messages-list thead {
+  display: none;
+}
 
-  .messages-list-card .data-table--messages-list tbody {
-    display: block;
-    width: 100%;
-  }
+.messages-list-card .data-table--messages-list tbody {
+  display: block;
+  width: 100%;
+}
 
+.messages-list-card .data-table--messages-list tbody tr {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(6.75rem, 9.25rem);
+  gap: 8px 14px;
+  align-items: start;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 12px;
+  margin-bottom: 10px;
+  border: 1px solid var(--message-row-border);
+  border-radius: 12px;
+  background: var(--bg-surface);
+}
+
+.messages-list-card .data-table--messages-list tbody td:not(.data-table__actions) {
+  grid-column: 1;
+}
+
+.messages-list-card .data-table--messages-list tbody td[colspan] {
+  grid-column: 1;
+}
+
+.messages-list-card .data-table--messages-list tbody tr:nth-child(even) {
+  background: var(--bg-surface-2);
+}
+
+.messages-list-card .data-table--messages-list tbody td {
+  display: grid;
+  grid-template-columns: 5.5rem minmax(0, 1fr);
+  gap: 6px 10px;
+  align-items: start;
+  width: 100% !important;
+  min-width: 0 !important;
+  max-width: none !important;
+  padding: 0 !important;
+  border: none !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+.messages-list-card .data-table--messages-list tbody td::before {
+  content: attr(data-label);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-muted);
+  line-height: 1.35;
+}
+
+.messages-list-card .data-table--messages-list tbody td.data-table__actions {
+  grid-column: 2;
+  grid-row: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  align-self: start;
+  gap: 6px;
+  min-width: 0 !important;
+  max-width: 100%;
+  white-space: normal;
+  overflow: hidden;
+  vertical-align: top;
+}
+
+.messages-list-card .data-table--messages-list tbody td.data-table__actions::before {
+  display: none;
+  content: none;
+}
+
+.messages-list-card .data-table--messages-list tbody tr:hover td {
+  background: transparent !important;
+  border-color: transparent !important;
+}
+
+.messages-list-card .data-table--messages-list tbody tr:hover {
+  background: var(--message-row-hover-bg);
+  box-shadow: inset 4px 0 0 var(--accent);
+}
+
+.messages-list-card .data-table--messages-list tbody tr:hover td:first-child {
+  box-shadow: none;
+}
+
+.messages-list-card .data-table--messages-list tbody tr.data-table__row--editing {
+  border: 2px solid var(--accent);
+  background: var(--message-edit-bg);
+  box-shadow:
+    0 0 0 1px var(--message-edit-ring),
+    0 8px 24px rgba(15, 23, 42, 0.1);
+}
+
+.messages-list-card .data-table--messages-list tbody tr.data-table__row--editing td {
+  border: none !important;
+  box-shadow: none !important;
+}
+
+.messages-list-card .messages-table__media {
+  min-width: 0;
+  max-width: none;
+}
+
+.messages-list-card .messages-table__media-inline,
+.messages-list-card .messages-table__view-cell,
+.messages-list-card .messages-table__edit-cell {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.messages-list-card .media-file-list--inline {
+  width: 100%;
+}
+
+.messages-list-card .media-file-list__item--compact {
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.messages-list-card .media-file-list__name {
+  white-space: normal;
+  word-break: break-word;
+}
+
+/* Сообщения — режим 2: узкий экран — кнопки внизу в ряд на всю ширину карточки */
+@media (max-width: 480px) {
   .messages-list-card .data-table--messages-list tbody tr {
     display: flex;
     flex-direction: column;
     gap: 10px;
-    width: 100%;
-    box-sizing: border-box;
-    padding: 12px;
-    margin-bottom: 10px;
-    border: 1px solid var(--message-row-border);
-    border-radius: 12px;
-    background: var(--bg-surface);
   }
 
-  .messages-list-card .data-table--messages-list tbody tr:nth-child(even) {
-    background: var(--bg-surface-2);
-  }
-
-  .messages-list-card .data-table--messages-list tbody td {
-    display: grid;
-    grid-template-columns: 5.5rem minmax(0, 1fr);
-    gap: 6px 10px;
-    align-items: start;
-    width: 100% !important;
-    min-width: 0 !important;
-    max-width: none !important;
-    padding: 0 !important;
-    border: none !important;
-    border-radius: 0 !important;
-    background: transparent !important;
-    box-shadow: none !important;
-  }
-
-  .messages-list-card .data-table--messages-list tbody td::before {
-    content: attr(data-label);
-    font-size: 11px;
-    font-weight: 600;
-    color: var(--text-muted);
-    line-height: 1.35;
+  .messages-list-card .data-table--messages-list tbody td:not(.data-table__actions),
+  .messages-list-card .data-table--messages-list tbody td[colspan] {
+    grid-column: auto;
   }
 
   .messages-list-card .data-table--messages-list tbody td.data-table__actions {
-    grid-template-columns: 1fr;
+    grid-column: auto;
+    grid-row: auto;
+    width: 100% !important;
   }
 
   .messages-list-card .data-table--messages-list tbody td.data-table__actions .row {
-    flex-wrap: wrap;
-    justify-content: flex-start;
-    gap: 8px;
-  }
-
-  .messages-list-card .data-table--messages-list tbody tr:hover td {
-    background: transparent !important;
-    border-color: transparent !important;
-  }
-
-  .messages-list-card .data-table--messages-list tbody tr:hover {
-    background: var(--message-row-hover-bg);
-    box-shadow: inset 4px 0 0 var(--accent);
-  }
-
-  .messages-list-card .data-table--messages-list tbody tr:hover td:first-child {
-    box-shadow: none;
-  }
-
-  .messages-list-card .data-table--messages-list tbody tr.data-table__row--editing {
-    border: 2px solid var(--accent);
-    background: var(--message-edit-bg);
-    box-shadow:
-      0 0 0 1px var(--message-edit-ring),
-      0 8px 24px rgba(15, 23, 42, 0.1);
-  }
-
-  .messages-list-card .data-table--messages-list tbody tr.data-table__row--editing td {
-    border: none !important;
-    box-shadow: none !important;
-  }
-
-  .messages-table__media {
-    min-width: 0;
-    max-width: none;
-  }
-
-  .messages-table__media-inline,
-  .messages-table__view-cell,
-  .messages-table__edit-cell {
-    min-width: 0;
-    max-width: 100%;
-  }
-
-  .media-file-list--inline {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    flex-direction: row;
     width: 100%;
-  }
-
-  .media-file-list__item--compact {
     max-width: 100%;
-    box-sizing: border-box;
   }
 
-  .media-file-list__name {
-    white-space: normal;
-    word-break: break-word;
-  }
-
-  .data-table__actions .row button {
-    flex: 1 1 auto;
-    min-width: 7rem;
+  .messages-list-card .data-table--messages-list tbody td.data-table__actions .row > button,
+  .messages-list-card .data-table--messages-list tbody td.data-table__actions .row > .data-table__hint {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
   }
 }
 
