@@ -1,0 +1,43 @@
+# Включить HTTPS после:
+#   sudo mkdir -p /etc/ssl/bot-2
+#   sudo install -m 644 fullchain.pem /etc/ssl/bot-2/
+#   sudo install -m 600 privkey.pem /etc/ssl/bot-2/
+#   sudo openssl x509 -in /etc/ssl/bot-2/fullchain.pem -noout -subject -dates
+#
+# Заменить max-broadcast.conf этим файлом (без .example) и reload nginx.
+# В .env бэкенда: AUTH_COOKIE_SECURE=true, CORS_ALLOW_ORIGINS=https://maxbotpnipu.ru
+
+server {
+    listen 80;
+    server_name maxbotpnipu.ru www.maxbotpnipu.ru bot-2.dmz.vmmb.pstu.ru;
+    return 301 https://$host$request_uri;
+}
+
+server {
+    listen 443 ssl;
+    server_name maxbotpnipu.ru www.maxbotpnipu.ru bot-2.dmz.vmmb.pstu.ru;
+
+    ssl_certificate     /etc/ssl/bot-2/fullchain.pem;
+    ssl_certificate_key /etc/ssl/bot-2/privkey.pem;
+
+    root /opt/max-broadcast/max-frontend/dist;
+    index index.html;
+
+    location / {
+        try_files $uri $uri/ /index.html;
+    }
+
+    location /api/ {
+        proxy_pass http://127.0.0.1:8000/;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header Origin $http_origin;
+        proxy_set_header Cookie $http_cookie;
+        proxy_pass_header Set-Cookie;
+        client_max_body_size 64m;
+        proxy_read_timeout 120s;
+    }
+}

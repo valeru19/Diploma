@@ -24,31 +24,62 @@ export interface MaxWebAppInfo {
   version?: string;
 }
 
+function readInitDataFromUrlSearch(): string {
+  if (typeof window === "undefined") return "";
+  const params = new URLSearchParams(window.location.search);
+  return params.get("WebAppData") ?? params.get("tgWebAppData") ?? "";
+}
+
+/** initData из URL (#WebAppData=… или ?WebAppData=…). */
+export function readInitDataFromUrlHash(): string {
+  if (typeof window === "undefined") return "";
+  const raw = window.location.hash?.replace(/^#/, "").trim();
+  if (!raw) return "";
+  const params = new URLSearchParams(raw.startsWith("?") ? raw.slice(1) : raw);
+  return params.get("WebAppData") ?? params.get("tgWebAppData") ?? "";
+}
+
 export function readInitDataFromMax(): string {
   if (typeof window === "undefined") return "";
-  return window.WebApp?.initData ?? "";
+  const fromSdk = window.WebApp?.initData?.trim() ?? "";
+  if (fromSdk) return fromSdk;
+  const fromHash = readInitDataFromUrlHash().trim();
+  if (fromHash) return fromHash;
+  return readInitDataFromUrlSearch().trim();
 }
 
 export function getMaxWebAppInfo(): MaxWebAppInfo {
-  if (typeof window === "undefined" || !window.WebApp) {
+  if (typeof window === "undefined") {
     return { available: false, initData: "" };
+  }
+  const initData = readInitDataFromMax();
+  if (!window.WebApp) {
+    return { available: false, initData };
   }
   return {
     available: true,
-    initData: window.WebApp.initData ?? "",
+    initData,
     platform: window.WebApp.platform,
     version: window.WebApp.version,
   };
 }
 
+/** Мини-приложение открыто в клиенте MAX (не обычный браузер без SDK). */
+export function isMaxWebAppClient(): boolean {
+  if (typeof window === "undefined") return false;
+  if (window.WebApp) return true;
+  return Boolean(readInitDataFromMax());
+}
+
 /**
- * Дожидается появления непустого window.WebApp.initData либо тайм-аута.
- * Нужно потому, что max-web-app.js подключён обычным <script> и React
- * может смонтироваться раньше, чем SDK успеет заполнить window.WebApp.
+ * Дожидается появления непустого initData либо тайм-аута.
+ * Внутри MAX WebView SDK иногда заполняет initData позже первого render React.
  */
-export async function waitForMaxInitData(timeoutMs = 2000): Promise<string> {
+export async function waitForMaxInitData(timeoutMs = 10_000): Promise<string> {
   if (typeof window === "undefined") return "";
-  const existing = window.WebApp?.initData;
+
+  const pick = (): string => readInitDataFromMax();
+  const existing = pick();
   if (existing) {
     window.WebApp?.ready?.();
     return existing;
@@ -57,7 +88,7 @@ export async function waitForMaxInitData(timeoutMs = 2000): Promise<string> {
   return new Promise<string>((resolve) => {
     const startedAt = Date.now();
     const intervalId = window.setInterval(() => {
-      const value = window.WebApp?.initData;
+      const value = pick();
       if (value) {
         window.WebApp?.ready?.();
         window.clearInterval(intervalId);
