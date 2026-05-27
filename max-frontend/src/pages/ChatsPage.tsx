@@ -39,6 +39,9 @@ export function ChatsPage() {
   }, [reload]);
 
   const refreshCatalogFromMax = async () => {
+    if (!window.confirm("Будут загружены все беседы, в которые добавлен бот. Продолжить?")) {
+      return;
+    }
     setError(null);
     setBusy(true);
     try {
@@ -100,7 +103,13 @@ export function ChatsPage() {
       <PageErrorToast message={error} onDismiss={() => setError(null)} />
 
       <div className="chats-page__toolbar row row--actions-sm">
-        <button type="button" className="btn-sync" disabled={busy || loadingList} onClick={() => void refreshCatalogFromMax()}>
+        <button
+          type="button"
+          className="btn-sync"
+          disabled={busy || loadingList}
+          title="Будут загружены все беседы, в которые добавлен бот"
+          onClick={() => void refreshCatalogFromMax()}
+        >
           {busy ? <span className="btn-sync__skeleton" aria-busy="true" /> : "Обновить список бесед"}
         </button>
       </div>

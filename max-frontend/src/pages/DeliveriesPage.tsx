@@ -147,9 +147,9 @@ export function DeliveriesPage() {
     return scheduleTarget.toLocaleString("ru-RU", { dateStyle: "long", timeStyle: "short" });
   }, [scheduleTarget]);
 
-  /** Беседы, доступные для постановки в очередь (выключенные в каталоге скрыты). */
+  /** Беседы, доступные для постановки в очередь: только присутствующие в каталоге и включенные. */
   const selectablePlatformChats = useMemo(
-    () => platformChats.filter((row) => row.catalog_is_active !== false),
+    () => platformChats.filter((row) => row.in_catalog && row.catalog_is_active === true),
     [platformChats],
   );
 

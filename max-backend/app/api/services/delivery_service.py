@@ -282,7 +282,7 @@ class DeliveryService:
 
     async def _ensure_chats_exist(self, max_chat_ids: list[int]) -> list[Chat]:
         """
-        Гарантирует наличие локальных Chat для переданных внешних max_chat_id (создаёт недостающие).
+        Проверяет, что все max_chat_id существуют в локальном каталоге chats и включены.
 
         :param max_chat_ids: Список внешних идентификаторов чатов в порядке запроса.
         """
@@ -294,12 +294,22 @@ class DeliveryService:
 
         missing_ids = [chat_id for chat_id in max_chat_ids if chat_id not in existing_by_max_id]
         if missing_ids:
-            created_chats = await self._chat_repository.create_many(
-                self._session,
-                [{"max_chat_id": chat_id, "is_active": True} for chat_id in missing_ids],
+            missing_list = ", ".join(str(chat_id) for chat_id in missing_ids[:10])
+            suffix = "" if len(missing_ids) <= 10 else f" и еще {len(missing_ids) - 10}"
+            raise ValidationException(
+                "Нельзя отправлять в беседы вне каталога. "
+                f"Отсутствуют max_chat_id: {missing_list}{suffix}. "
+                "Добавьте их на странице «Беседы» через «Обновить список бесед»."
             )
-            for chat in created_chats:
-                existing_by_max_id[chat.max_chat_id] = chat
+
+        inactive_ids = [chat.max_chat_id for chat in existing_by_max_id.values() if not chat.is_active]
+        if inactive_ids:
+            inactive_list = ", ".join(str(chat_id) for chat_id in inactive_ids[:10])
+            suffix = "" if len(inactive_ids) <= 10 else f" и еще {len(inactive_ids) - 10}"
+            raise ValidationException(
+                "Нельзя отправлять в выключенные беседы. "
+                f"Выключены max_chat_id: {inactive_list}{suffix}."
+            )
 
         return [existing_by_max_id[chat_id] for chat_id in max_chat_ids]
 
