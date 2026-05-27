@@ -94,6 +94,18 @@ services:
     command: ["celery", "-A", "app.worker.celery_app:celery_app", "beat", "--loglevel=INFO"]
     restart: unless-stopped
 
+  frontend:
+    build:
+      context: ../max-frontend
+      dockerfile: Dockerfile
+    container_name: max-bot-frontend
+    depends_on:
+      bot-app:
+        condition: service_healthy
+    ports:
+      - "8080:80"
+    restart: unless-stopped
+
   redis:
     image: redis:7-alpine
     container_name: max-bot-redis
