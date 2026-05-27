@@ -12,49 +12,55 @@ import { DeliveriesPage } from "@/pages/DeliveriesPage";
 import { DeliveryHistoryPage } from "@/pages/DeliveryHistoryPage";
 import { MessagesPage } from "@/pages/MessagesPage";
 
-export const router = createBrowserRouter([
-  {
-    path: "/",
-    element: (
-      <AuthProvider>
-        <App />
-      </AuthProvider>
-    ),
-    children: [
-      { index: true, element: <Navigate to="/messages" replace /> },
-      { path: "auth", element: <AuthPage /> },
-      {
-        path: "messages",
-        element: (
-          <RequireAuth>
-            <MessagesPage />
-          </RequireAuth>
-        ),
-      },
-      {
-        path: "chats",
-        element: (
-          <RequireAuth>
-            <ChatsPage />
-          </RequireAuth>
-        ),
-      },
-      {
-        path: "deliveries",
-        element: (
-          <RequireAuth>
-            <DeliveriesPage />
-          </RequireAuth>
-        ),
-      },
-      {
-        path: "deliveries/history",
-        element: (
-          <RequireAuth>
-            <DeliveryHistoryPage />
-          </RequireAuth>
-        ),
-      },
-    ],
-  },
-]);
+/** Совпадает с `base` в vite.config.ts (без завершающего слэша). */
+const basename = import.meta.env.BASE_URL.replace(/\/$/, "");
+
+export const router = createBrowserRouter(
+  [
+    {
+      path: "/",
+      element: (
+        <AuthProvider>
+          <App />
+        </AuthProvider>
+      ),
+      children: [
+        { index: true, element: <Navigate to="/messages" replace /> },
+        { path: "auth", element: <AuthPage /> },
+        {
+          path: "messages",
+          element: (
+            <RequireAuth>
+              <MessagesPage />
+            </RequireAuth>
+          ),
+        },
+        {
+          path: "chats",
+          element: (
+            <RequireAuth>
+              <ChatsPage />
+            </RequireAuth>
+          ),
+        },
+        {
+          path: "deliveries",
+          element: (
+            <RequireAuth>
+              <DeliveriesPage />
+            </RequireAuth>
+          ),
+        },
+        {
+          path: "deliveries/history",
+          element: (
+            <RequireAuth>
+              <DeliveryHistoryPage />
+            </RequireAuth>
+          ),
+        },
+      ],
+    },
+  ],
+  { basename },
+);

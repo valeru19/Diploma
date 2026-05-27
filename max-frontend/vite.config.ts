@@ -42,7 +42,11 @@ function normalizeSetCookieHeader(
   });
 }
 
+/** Публичный путь mini app в MAX: https://<домен>/miniapp/ */
+const MINIAPP_BASE = "/miniapp/";
+
 export default defineConfig({
+  base: MINIAPP_BASE,
   plugins: [react()],
   resolve: {
     alias: {

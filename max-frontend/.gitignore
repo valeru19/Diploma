@@ -10,6 +10,11 @@ dist-ssr
 *.log
 *.tsbuildinfo
 
+# TLS (только README в репозитории)
+ssl/*.pem
+ssl/*.crt
+ssl/*.key
+
 # Случайная сборка/транспиляция конфига Vite (источник — только vite.config.ts)
 vite.config.js
 vite.config.d.ts

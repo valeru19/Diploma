@@ -39,7 +39,23 @@ npm run build
 npm run preview
 ```
 
-После сборки статика в `dist/`. Деплой на статический хостинг с HTTPS; URL задаётся в кабинете MAX как адрес мини-приложения.
+После сборки статика в `dist/`. Публичный путь mini app: **`/miniapp/`** (см. `base` в `vite.config.ts`).
+
+В кабинете MAX укажите, например:
+
+```text
+https://maxbotpnipu.ru/miniapp/
+```
+
+### Docker + TLS в контейнере
+
+```powershell
+# из max-backend
+docker compose build frontend
+docker compose up -d frontend
+```
+
+Сертификаты: `ssl/fullchain.pem` и `ssl/privkey.pem` — см. [`ssl/README.md`](ssl/README.md). Порты: **8080→80**, **8443→443**.
 
 ## Структура
 

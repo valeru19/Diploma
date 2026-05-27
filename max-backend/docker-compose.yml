@@ -94,6 +94,8 @@ services:
     command: ["celery", "-A", "app.worker.celery_app:celery_app", "beat", "--loglevel=INFO"]
     restart: unless-stopped
 
+  # Mini app: https://<домен>/miniapp/ (URL в кабинете MAX).
+  # TLS: fullchain.pem + privkey.pem в ../max-frontend/ssl/ (см. ssl/README.md).
   frontend:
     build:
       context: ../max-frontend
@@ -104,6 +106,9 @@ services:
         condition: service_healthy
     ports:
       - "8080:80"
+      - "8443:443"
+    volumes:
+      - ../max-frontend/ssl:/etc/nginx/ssl:ro
     restart: unless-stopped
 
   redis:
