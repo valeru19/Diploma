@@ -47,15 +47,15 @@ npm run preview
 https://maxbotpnipu.ru/miniapp/
 ```
 
-### Docker + TLS в контейнере
+### Docker (frontend app)
 
 ```powershell
 # из max-backend
-docker compose build frontend
-docker compose up -d frontend
+docker compose build frontend gateway
+docker compose up -d frontend gateway
 ```
 
-Сертификаты: `ssl/fullchain.pem` и `ssl/privkey.pem` — см. [`ssl/README.md`](ssl/README.md). Порты: **8080→80**, **8443→443**.
+Nginx и TLS вынесены в отдельный каталог [`../nginx-gateway`](../nginx-gateway).
 
 ## Структура
 

@@ -7,17 +7,13 @@ RUN npm ci
 COPY . .
 RUN npm run build
 
-FROM nginx:1.27-alpine AS runtime
+FROM node:20-alpine AS runtime
+WORKDIR /app
 
-RUN mkdir -p /etc/nginx/templates /etc/nginx/includes /etc/nginx/ssl
-COPY nginx.ssl.conf /etc/nginx/templates/nginx.ssl.conf
-COPY nginx.http-only.conf /etc/nginx/templates/nginx.http-only.conf
-COPY nginx.app-locations.inc /etc/nginx/includes/nginx.app-locations.inc
-COPY docker-entrypoint.sh /docker-entrypoint.sh
-RUN chmod +x /docker-entrypoint.sh
+RUN npm i -g serve
 
-COPY --from=build /app/dist /usr/share/nginx/html
+COPY --from=build /app/dist ./dist
 
-EXPOSE 80 443
+EXPOSE 4173
 
-ENTRYPOINT ["/docker-entrypoint.sh"]
+CMD ["serve", "-s", "dist", "-l", "4173"]
