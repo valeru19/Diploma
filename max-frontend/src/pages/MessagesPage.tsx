@@ -23,6 +23,7 @@ import { MediaKindIcon } from "@/components/MediaKindIcon";
 import { EmptyState } from "@/components/EmptyState";
 import { PageErrorToast } from "@/components/PageErrorToast";
 import { TableRowsSkeleton } from "@/components/Skeleton";
+import { confirmUserAction } from "@/lib/confirmUserAction";
 import { extractApiError } from "@/lib/errors";
 import { formatMessageLabel } from "@/lib/messageDisplay";
 import { mediaItemsFromMessage, resolveMediaAssetIds } from "@/lib/uploadMessageMedia";
@@ -69,18 +70,26 @@ export function MessagesPage() {
   const [loadingList, setLoadingList] = useState<boolean>(true);
   // --- state: inline-редактирование одной строки ---
   const [editingId, setEditingId] = useState<number | null>(null);
+  const [deletingId, setDeletingId] = useState<number | null>(null);
   const [editingText, setEditingText] = useState<string>("");
   const [editingMedia, setEditingMedia] = useState<MediaPickerItem[]>([]);
   const editingRowRef = useScrollToExpandedElement<HTMLTableRowElement>(editingId);
 
-  const reload = useCallback(async () => {
-    setLoadingList(true);
+  const reload = useCallback(async (options?: { silent?: boolean }) => {
+    const silent = options?.silent ?? false;
+    if (!silent) {
+      setLoadingList(true);
+    }
     try {
       setMessages(await listMessages());
     } catch (err: unknown) {
-      setError(extractApiError(err) ?? "Не удалось получить список сообщений");
+      if (!silent) {
+        setError(extractApiError(err) ?? "Не удалось получить список сообщений");
+      }
     } finally {
-      setLoadingList(false);
+      if (!silent) {
+        setLoadingList(false);
+      }
     }
   }, []);
 
@@ -155,19 +164,42 @@ export function MessagesPage() {
     }
   };
 
+  const removeFromList = (primaryKey: number) => {
+    setMessages((prev) => prev.filter((item) => item.primary_key !== primaryKey));
+  };
+
   const remove = async (primaryKey: number) => {
-    if (!window.confirm(`Удалить сообщение #${primaryKey}?`)) {
+    if (!confirmUserAction(`Удалить сообщение #${primaryKey}?`)) {
       return;
     }
     setError(null);
     setBusy(true);
+    setDeletingId(primaryKey);
     try {
       await deleteMessage(primaryKey);
-      await reload();
+      if (editingId === primaryKey) {
+        cancelEdit();
+      }
+      removeFromList(primaryKey);
+      void reload({ silent: true });
     } catch (err: unknown) {
-      setError(extractApiError(err) ?? "Не удалось удалить");
+      const detail = extractApiError(err);
+      const status =
+        typeof err === "object" && err !== null && "response" in err
+          ? (err as { response?: { status?: number } }).response?.status
+          : undefined;
+      if (status === 404 || detail === "Message not found" || detail === "Сообщение не найдено") {
+        if (editingId === primaryKey) {
+          cancelEdit();
+        }
+        removeFromList(primaryKey);
+        void reload({ silent: true });
+        return;
+      }
+      setError(detail ?? "Не удалось удалить");
     } finally {
       setBusy(false);
+      setDeletingId(null);
     }
   };
 
@@ -301,10 +333,10 @@ export function MessagesPage() {
                             <button
                               type="button"
                               className="secondary btn-hover-danger"
-                              disabled={busy}
+                              disabled={busy || deletingId === message.primary_key}
                               onClick={() => void remove(message.primary_key)}
                             >
-                              Удалить
+                              {deletingId === message.primary_key ? "Удаление…" : "Удалить"}
                             </button>
                           ) : (
                             <span className="muted data-table__hint" title="Удалять может только автор или администратор">

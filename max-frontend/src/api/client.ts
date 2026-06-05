@@ -12,6 +12,7 @@
  */
 import axios, { AxiosError, AxiosInstance, InternalAxiosRequestConfig } from "axios";
 
+import { getBearerAccessToken } from "@/api/authBearer";
 import { extractApiError } from "@/lib/errors";
 import { shouldEndSessionOnHttpError } from "@/lib/sessionErrors";
 
@@ -22,6 +23,14 @@ export const apiClient: AxiosInstance = axios.create({
   baseURL: BASE_URL,
   timeout: 15_000,
   withCredentials: true,
+});
+
+apiClient.interceptors.request.use((config) => {
+  const token = getBearerAccessToken();
+  if (token && !config.headers.Authorization) {
+    config.headers.Authorization = `Bearer ${token}`;
+  }
+  return config;
 });
 
 /** Расширение конфига axios для отключения автоматического logout на конкретном запросе. */

@@ -5,7 +5,9 @@
  * HTTP вызывается через `@/api/deliveries`, `@/api/chats`, `@/api/messages`.
  * Ошибки API разбираются через `extractApiError` из `@/lib/errors`.
  */
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+
+import { isMaxWebAppClient } from "@/auth/maxWebApp";
 
 import {
   DeliveryQueueItemDTO,
@@ -29,6 +31,7 @@ import {
   validateScheduleDate,
 } from "@/lib/validation";
 import { onPickerFocusKeepViewport } from "@/lib/focusScroll";
+import { openNativePicker } from "@/lib/openNativePicker";
 import { EmptyState } from "@/components/EmptyState";
 import { FieldsetChatsSkeleton, TableRowsSkeleton } from "@/components/Skeleton";
 
@@ -109,6 +112,58 @@ function IconClock() {
   );
 }
 
+const SCHEDULE_HOURS = Array.from({ length: 24 }, (_, i) => String(i).padStart(2, "0"));
+const SCHEDULE_MINUTES = Array.from({ length: 60 }, (_, i) => String(i).padStart(2, "0"));
+
+/** В MAX WebView `<input type="time">` часто не открывается — часы и минуты через select. */
+function ScheduleTimeSelect({
+  value,
+  onChange,
+  disabled,
+}: {
+  value: string;
+  onChange: (hhmm: string) => void;
+  disabled: boolean;
+}) {
+  const match = /^(\d{2}):(\d{2})$/.exec(value);
+  const hour = match?.[1] ?? "12";
+  const minute = match?.[2] ?? "00";
+
+  return (
+    <div className="schedule-picker__time-select">
+      <select
+        className="schedule-picker__time-part"
+        aria-label="Час отправки"
+        value={hour}
+        disabled={disabled}
+        onChange={(e) => onChange(`${e.target.value}:${minute}`)}
+      >
+        {SCHEDULE_HOURS.map((h) => (
+          <option key={h} value={h}>
+            {h}
+          </option>
+        ))}
+      </select>
+      <span className="schedule-picker__time-sep" aria-hidden>
+        :
+      </span>
+      <select
+        className="schedule-picker__time-part"
+        aria-label="Минуты отправки"
+        value={minute}
+        disabled={disabled}
+        onChange={(e) => onChange(`${hour}:${e.target.value}`)}
+      >
+        {SCHEDULE_MINUTES.map((m) => (
+          <option key={m} value={m}>
+            {m}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
+}
+
 export function DeliveriesPage() {
   // items/total/skip — пагинация GET /deliveries?scope=queue; poll каждые 3 с
   const [items, setItems] = useState<DeliveryQueueItemDTO[]>([]);
@@ -118,6 +173,9 @@ export function DeliveriesPage() {
   const [selectedChatIds, setSelectedChatIds] = useState<Set<number>>(() => new Set());
   const [scheduleDate, setScheduleDate] = useState<string>("");
   const [scheduleTime, setScheduleTime] = useState<string>("");
+  const maxSchedulePicker = useMemo(() => isMaxWebAppClient(), []);
+  const scheduleDateRef = useRef<HTMLInputElement>(null);
+  const scheduleTimeRef = useRef<HTMLInputElement>(null);
   const [tick, setTick] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<boolean>(false);
@@ -126,7 +184,16 @@ export function DeliveriesPage() {
   const [loadingRefs, setLoadingRefs] = useState<boolean>(true);
   const [loadingQueue, setLoadingQueue] = useState<boolean>(true);
 
-  const scheduleTarget = useMemo(() => parseScheduleLocal(scheduleDate, scheduleTime), [scheduleDate, scheduleTime]);
+  const scheduleTarget = useMemo(
+    () => parseScheduleLocal(scheduleDate, scheduleTime),
+    [scheduleDate, scheduleTime],
+  );
+
+  useEffect(() => {
+    if (maxSchedulePicker && !scheduleTime) {
+      setScheduleTime("12:00");
+    }
+  }, [maxSchedulePicker, scheduleTime]);
 
   // tick раз в секунду — обновление обратного отсчёта до scheduled_at в UI
   useEffect(() => {
@@ -320,7 +387,7 @@ export function DeliveriesPage() {
                 ) : selectablePlatformChats.length === 0 ? (
                   <EmptyState
                     title="Нет доступных бесед"
-                    hint="Включите беседы в каталоге на странице «Беседы» или синхронизируйте список из MAX."
+                    hint="Добавьте бота в беседу в MAX и включите её в каталоге на странице «Беседы» — список обновляется автоматически."
                   />
                 ) : (
                   <>
@@ -359,41 +426,69 @@ export function DeliveriesPage() {
             <form onSubmit={onSchedule} className="form--spaced deliveries-schedule-form">
               <div className="schedule-picker">
                 <div className="schedule-picker__header">Плановая отправка</div>
-                <div className="schedule-picker__row">
+                <div
+                  className={`schedule-picker__row${maxSchedulePicker ? " schedule-picker__row--stacked" : ""}`}
+                >
                   <div className="schedule-picker__field">
-                    <label className="schedule-picker__field-label" htmlFor="delivery-schedule-date">
+                    <span className="schedule-picker__field-label" id="delivery-schedule-date-label">
                       Дата
-                    </label>
-                    <div className="schedule-picker__control">
+                    </span>
+                    <label
+                      className="schedule-picker__control"
+                      aria-labelledby="delivery-schedule-date-label"
+                      onClick={() => openNativePicker(scheduleDateRef.current)}
+                    >
                       <IconCalendar />
                       <input
+                        ref={scheduleDateRef}
                         id="delivery-schedule-date"
                         type="date"
+                        aria-label="Дата отправки"
                         className="schedule-picker__input"
                         value={scheduleDate}
                         disabled={busy}
                         onChange={(e) => setScheduleDate(e.target.value)}
                         onFocus={onPickerFocusKeepViewport}
                       />
-                    </div>
+                    </label>
+                    {maxSchedulePicker && (
+                      <button
+                        type="button"
+                        className="secondary btn--sm schedule-picker__open-btn"
+                        disabled={busy}
+                        onClick={() => openNativePicker(scheduleDateRef.current)}
+                      >
+                        Выбрать дату
+                      </button>
+                    )}
                   </div>
                   <div className="schedule-picker__field">
-                    <label className="schedule-picker__field-label" htmlFor="delivery-schedule-time">
+                    <span className="schedule-picker__field-label" id="delivery-schedule-time-label">
                       Время
-                    </label>
-                    <div className="schedule-picker__control">
-                      <IconClock />
-                      <input
-                        id="delivery-schedule-time"
-                        type="time"
-                        step={60}
-                        className="schedule-picker__input"
-                        value={scheduleTime}
-                        disabled={busy}
-                        onChange={(e) => setScheduleTime(e.target.value)}
-                        onFocus={onPickerFocusKeepViewport}
-                      />
-                    </div>
+                    </span>
+                    {maxSchedulePicker ? (
+                      <ScheduleTimeSelect value={scheduleTime} onChange={setScheduleTime} disabled={busy} />
+                    ) : (
+                      <label
+                        className="schedule-picker__control"
+                        aria-labelledby="delivery-schedule-time-label"
+                        onClick={() => openNativePicker(scheduleTimeRef.current)}
+                      >
+                        <IconClock />
+                        <input
+                          ref={scheduleTimeRef}
+                          id="delivery-schedule-time"
+                          type="time"
+                          step={60}
+                          aria-label="Время отправки"
+                          className="schedule-picker__input"
+                          value={scheduleTime}
+                          disabled={busy}
+                          onChange={(e) => setScheduleTime(e.target.value)}
+                          onFocus={onPickerFocusKeepViewport}
+                        />
+                      </label>
+                    )}
                   </div>
                 </div>
                 <div className="schedule-picker__preview">{previewLabel}</div>

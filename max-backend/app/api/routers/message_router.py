@@ -84,3 +84,36 @@ async def delete_message(
         actor_max_user_id=current_user.max_user_id,
     )
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+# POST-алиасы записи: часть reverse-proxy режет PATCH/DELETE (405 Method Not Allowed),
+# поэтому фронт mini app использует эти эндпоинты вместо PATCH/DELETE.
+@router.post("/{message_primary_key}/update", response_model=MessageDTO)
+@limiter.limit(settings.api_rate_limit_write)
+async def update_message_via_post(
+    request: Request,
+    message_primary_key: int,
+    payload: MessageUpdateRequestDTO,
+    service: FromDishka[MessageService],
+) -> MessageDTO:
+    """POST-алиас PATCH /messages/{id}."""
+    _ = request
+    return await service.update(message_primary_key, payload)
+
+
+@router.post("/{message_primary_key}/delete", status_code=status.HTTP_204_NO_CONTENT)
+@limiter.limit(settings.api_rate_limit_write)
+async def delete_message_via_post(
+    request: Request,
+    message_primary_key: int,
+    service: FromDishka[MessageService],
+    current_user: User = CURRENT_USER_DEPENDENCY,
+) -> Response:
+    """POST-алиас DELETE /messages/{id}."""
+    _ = request
+    await service.delete(
+        message_primary_key,
+        actor_user_primary_key=current_user.primary_key,
+        actor_max_user_id=current_user.max_user_id,
+    )
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

@@ -68,6 +68,17 @@ class MaxApiClient:
         response.raise_for_status()
         return response.json()
 
+    async def leave_chat(self, chat_id: int) -> dict:
+        """
+        Выход бота из беседы: DELETE /chats/{chatId}/members/me.
+
+        После выхода беседа пропадает из GET /chats, поэтому авто-синхронизация
+        каталога её больше не подтянет — вернётся только при ручном добавлении бота.
+        """
+        response = await self._json_client.delete(f"/chats/{chat_id}/members/me")
+        response.raise_for_status()
+        return response.json()
+
     async def request_upload_slot(self, upload_type: str) -> dict[str, Any]:
         """POST /uploads?type=image|video|audio|file → { url, token? }."""
         response = await self._json_client.post("/uploads", params={"type": upload_type})

@@ -1,46 +1,49 @@
 @startuml
 !pragma layout smetana
 !include ./lib/c4/C4_Container.puml
+!include ./lib/sprites/nginx.puml
+!include ./lib/sprites/vite.puml
 !include ./lib/sprites/python.puml
-!include ./lib/sprites/docker.puml
+!include ./lib/sprites/celery.puml
+!include ./lib/sprites/alembic.puml
 !include ./lib/sprites/postgresql.puml
 !include ./lib/sprites/redis.puml
 LAYOUT_WITH_LEGEND()
+LAYOUT_TOP_DOWN()
 
 title MAX Broadcast Bot - Container Diagram
 
-Person(operator, "Сотрудник деканата", "Открывает mini app у бота в MAX")
-System_Ext(max_api, "MAX Platform API", "platform-api.max.ru")
-System_Ext(max_client, "MAX Messenger Client", "Запускает mini app внутри чата с ботом")
-System_Ext(config, "Конфигурация окружения", ".env / environment variables")
+Person(operator, "Сотрудник деканата", "Открывает mini app у бота в MAX, входит по паролю деканата")
+System_Ext(max_client, "MAX Messenger Client", "Запускает mini app в WebView/iframe, отдаёт window.WebApp.initData")
+System_Ext(max_api, "MAX Platform API", "platform-api.max.ru — внешний бэкенд мессенджера: исходящие сообщения, список чатов, выход из беседы, входящие события (long polling)")
 
-System_Boundary(frontend_system, "max-frontend") {
-  Container(mini_app, "MAX Broadcast Mini App", "Vite, React 18, TypeScript", "SPA: авторизация по initData, формы сообщений, бесед, очереди доставки")
+System_Boundary(app_system, "MAX Broadcast Bot (docker-compose)") {
+  Container(gateway, "Gateway (gateway)", "nginx", "Единая точка входа: GET / и /miniapp/* → frontend; /api/* → bot-app; порты 8080/8443 (TLS)", $sprite="nginx")
+  Container(frontend, "Frontend (frontend)", "Node 20, Vite", "Отдаёт собранный Vite SPA (base /miniapp), SPA-fallback; слушает :4173", $sprite="vite")
+  Container(bot_app, "Bot Application (bot-app)", "Python 3.11, FastAPI, Uvicorn", "REST: /auth/max/*, /health*, /messages/*, /chats/*, /deliveries/*, /media/*; JWT; слушает :8000", $sprite="python")
+  Container(bot_worker, "Celery Worker (bot-worker)", "Python 3.11, Celery", "Доставка сообщений и медиа в MAX; авто-синхронизация каталога бесед", $sprite="celery")
+  Container(bot_beat, "Celery Beat (bot-beat)", "Python 3.11, Celery beat", "Периодический запуск задач диспетчера и синхронизации", $sprite="celery")
+  Container(migrate, "Migration Runner (migrate)", "Python 3.11, Alembic", "alembic upgrade head перед запуском app/worker/beat", $sprite="alembic")
 }
 
-System_Boundary(bot_system, "max-backend") {
-  ' Контейнеры из docker-compose.yml: migrate, bot-app, bot-worker, bot-beat, postgres, redis
-  Container(migrate, "<$docker> Migration Runner (migrate)", "<$python> Python 3.11, Alembic", "Применяет миграции схемы: alembic upgrade head перед запуском app/worker/beat")
-  Container(bot_app, "<$docker> Bot Application (bot-app)", "<$python> Python 3.11, FastAPI, Uvicorn, SQLAlchemy", "REST: /auth/max/*, /health, /broadcast/startup, /messages/*, /chats/*, /deliveries/*; JWT для защищённых эндпоинтов")
-  Container(bot_worker, "<$docker> Celery Worker (bot-worker)", "<$python> Python 3.11, Celery", "dispatch_due_delivery_queue_items и send_delivery_queue_item; отправка в MAX API")
-  Container(bot_beat, "<$docker> Celery Beat (bot-beat)", "<$python> Python 3.11, Celery beat", "Периодический запуск dispatch по CELERY_QUEUE_POLL_INTERVAL_SEC")
-  ContainerDb(postgres, "<$postgresql> PostgreSQL (postgres)", "postgres:16-alpine", "User, Chat, Message, DeliveryQueue, BroadcastLog")
-  Container(redis, "<$redis> Redis (redis)", "redis:7-alpine", "Broker/backend Celery; storage_uri slowapi")
-}
+ContainerDb(postgres, "PostgreSQL (postgres)", "postgres:16-alpine", "User, Chat, Message, MediaAsset, MessageMediaLink, DeliveryQueue, BroadcastLog", $sprite="postgresql")
+ContainerDb(redis, "Redis (redis)", "redis:7-alpine", "Broker/backend Celery; slowapi; JWT denylist, guard пароля, кэш User", $sprite="redis")
 
 Rel(operator, max_client, "Открывает чат-бот и mini app", "MAX UI")
-Rel(max_client, mini_app, "Загружает SPA и передаёт window.WebApp.initData", "HTTPS")
-Rel(mini_app, bot_app, "REST JSON, Authorization: Bearer JWT", "HTTPS")
-Rel(bot_app, max_api, "Исходящие запросы бота и API-слоя", "HTTPS JSON")
-Rel(bot_worker, max_api, "Отправка сообщений по элементам очереди", "HTTPS JSON")
-Rel(migrate, postgres, "DDL миграции схемы", "alembic + asyncpg")
-Rel(bot_app, postgres, "CRUD users/chats/messages/delivery_queue/broadcast_logs", "asyncpg")
-Rel(bot_worker, postgres, "Очередь доставки, чаты, сообщения", "asyncpg")
+Rel(max_client, gateway, "Загрузка SPA и REST JSON (cookie + Bearer JWT)", "HTTPS")
+Rel(gateway, frontend, "GET /, /miniapp/* — статика SPA", "HTTP")
+Rel(gateway, bot_app, "/api/* → bot-app:8000", "HTTP")
+Rel(bot_app, max_api, "Чаты, сообщения, выход из бесед, long polling", "HTTPS JSON")
+Rel(bot_app, redis, "slowapi-лимиты, JWT denylist, guard пароля, кэш User", "redis-py")
+Rel(bot_app, postgres, "CRUD доменных сущностей и очереди", "asyncpg")
 Rel(bot_beat, redis, "Публикация расписания beat → broker", "Celery")
 Rel(bot_worker, redis, "Потребление задач и результатов", "Celery broker/backend")
-Rel(bot_app, redis, "Лимиты slowapi; при необходимости DI-клиент", "Redis URL")
-Rel(migrate, config, "DATABASE_URL и env-конфигурация миграций", ".env/env")
-Rel(bot_app, config, "Настройки и секреты", ".env/env")
-Rel(bot_worker, config, "REDIS_URL, DATABASE_URL, MAX_* через окружение", ".env/env")
-Rel(bot_beat, config, "REDIS_URL и параметры beat через окружение", ".env/env")
+Rel(bot_worker, max_api, "Отправка сообщений по элементам очереди", "HTTPS JSON")
+Rel(bot_worker, postgres, "Очередь доставки, чаты, сообщения, журнал", "asyncpg")
+Rel(migrate, postgres, "DDL миграции схемы", "alembic + asyncpg")
+
+' Размещение по рангам сверху вниз: фоновые контейнеры ниже frontend/bot-app
+Lay_D(bot_app, bot_worker)
+Lay_D(bot_app, bot_beat)
+Lay_D(bot_app, migrate)
 @enduml

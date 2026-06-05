@@ -1216,7 +1216,7 @@ button:disabled {
     grid-column: 1 / 3;
     grid-row: 1 / -1;
     display: grid;
-    grid-template-columns: subgrid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     grid-template-rows: repeat(2, auto);
     align-content: start;
     gap: clamp(6px, 1.5vw, 8px) clamp(10px, 2vw, 14px);
@@ -1316,16 +1316,6 @@ button:disabled {
   .app-header__actions .theme-toggle__svg {
     width: clamp(11px, 3cqw, 13px);
     height: clamp(11px, 3cqw, 13px);
-  }
-}
-
-/* subgrid: запасной вариант — две равные колонки навигации */
-@supports not (grid-template-columns: subgrid) {
-  @container (max-width: 899px) {
-    .app-header__nav,
-    .app-header nav {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
   }
 }
 
@@ -1485,7 +1475,6 @@ button:disabled {
 }
 
 .schedule-picker {
-  contain: layout style;
   margin-top: 6px;
   padding: 14px 16px 16px;
   border-radius: var(--radius-card);
@@ -1522,6 +1511,50 @@ button:disabled {
   gap: 12px;
 }
 
+.schedule-picker__row--single {
+  grid-template-columns: 1fr;
+}
+
+.schedule-picker__row--stacked {
+  grid-template-columns: 1fr;
+}
+
+.schedule-picker__field--full {
+  min-width: 0;
+}
+
+.schedule-picker__time-select {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  min-height: 48px;
+  border-radius: var(--radius-control);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-input);
+}
+
+.schedule-picker__time-part {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  font: inherit;
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+  padding: 6px 8px;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--border-input);
+  background: var(--bg-surface-2);
+  color: var(--text);
+}
+
+.schedule-picker__time-sep {
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+
 .schedule-picker__field-label {
   display: block;
   font-size: 12px;
@@ -1537,10 +1570,12 @@ button:disabled {
   align-items: center;
   gap: 10px;
   padding: 8px 10px;
-  min-height: 44px;
+  min-height: 48px;
   border-radius: var(--radius-control);
   background: var(--bg-surface);
   border: 1px solid var(--border-input);
+  cursor: pointer;
+  position: relative;
   transition:
     border-color 0.18s var(--ease-ui),
     background-color 0.18s var(--ease-ui);
@@ -1560,11 +1595,19 @@ button:disabled {
   flex-shrink: 0;
   color: var(--accent);
   opacity: 0.9;
+  pointer-events: none;
+}
+
+.schedule-picker__open-btn {
+  margin-top: 10px;
+  width: 100%;
 }
 
 .schedule-picker__input {
   flex: 1;
   min-width: 0;
+  min-height: 44px;
+  width: 100%;
   border: none;
   background: transparent;
   color: var(--text);
@@ -1573,8 +1616,21 @@ button:disabled {
   font-variant-numeric: tabular-nums;
   padding: 0;
   outline: none;
+  cursor: pointer;
   scroll-margin-top: calc(var(--app-header-offset, 64px) + 12px);
   scroll-margin-bottom: 24px;
+}
+
+/* В WebView MAX иконка календаря мала — растягиваем зону нажатия на всю строку */
+.schedule-picker__input::-webkit-calendar-picker-indicator {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  cursor: pointer;
+  opacity: 0;
 }
 
 .schedule-picker__preview {

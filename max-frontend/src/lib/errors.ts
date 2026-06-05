@@ -53,6 +53,8 @@ const API_ERROR_LOCALIZATION: ErrorLocalizationRule[] = [
   },
   { pattern: /^Token revoked$/i, replace: "Сессия завершена (выход из системы)" },
   { pattern: /^User not found$/i, replace: "Пользователь не найден" },
+  { pattern: /^Chat not found$/i, replace: "Беседа не найдена" },
+  { pattern: /^Message not found$/i, replace: "Сообщение не найдено" },
   {
     pattern: /^author_primary_key does not exist$/i,
     replace: "Указанный автор сообщения не найден",

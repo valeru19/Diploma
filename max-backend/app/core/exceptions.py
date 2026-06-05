@@ -16,3 +16,14 @@ class ValidationException(Exception):
 
 class SessionProbeDisabledException(Exception):
     """Диагностика cookie отключена (AUTH_SESSION_PROBE_ENABLED=false)."""
+
+
+class MaxPlatformUnavailableException(Exception):
+    """Нет TCP/HTTPS до platform-api.max.ru (часто Docker bridge без egress)."""
+
+    def __init__(self, detail: str | None = None) -> None:
+        self.detail = detail or (
+            "Сервер не может подключиться к MAX API (platform-api.max.ru). "
+            "Проверьте исходящий HTTPS из контейнера bot-app или используйте network_mode: host."
+        )
+        super().__init__(self.detail)

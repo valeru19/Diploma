@@ -53,11 +53,13 @@ export async function createMessage(payload: MessageCreatePayload): Promise<Mess
   return data;
 }
 
+// Запись через POST: внешний reverse-proxy режет PATCH/DELETE (405), поэтому
+// используем POST-алиасы бэкенда вместо apiClient.patch/delete.
 export async function updateMessage(primaryKey: number, payload: MessageUpdatePayload): Promise<MessageDTO> {
-  const { data } = await apiClient.patch<MessageDTO>(`/messages/${primaryKey}`, payload);
+  const { data } = await apiClient.post<MessageDTO>(`/messages/${primaryKey}/update`, payload);
   return data;
 }
 
 export async function deleteMessage(primaryKey: number): Promise<void> {
-  await apiClient.delete(`/messages/${primaryKey}`);
+  await apiClient.post(`/messages/${primaryKey}/delete`);
 }

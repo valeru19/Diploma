@@ -129,14 +129,21 @@ class AuthService:
 
         if cached_user is not None:
             user = self._rebuild_user_from_cache(cached_user)
-            merged = await self._session.merge(user, load=False)
-            if merged is None:
-                raise HTTPException(
-                    status_code=status.HTTP_401_UNAUTHORIZED,
-                    detail="Пользователь не найден",
-                    headers={"WWW-Authenticate": "Bearer"},
-                )
-            return merged
+            if not user.password_verified:
+                # Снимок после logout или до обновления кэша при входе по паролю.
+                try:
+                    await self._user_cache.delete_by_user_pk(user_primary_key)
+                except Exception as exc:
+                    logger.warning("Failed to drop stale user cache for pk %s: %s", user_primary_key, exc)
+            else:
+                merged = await self._session.merge(user, load=False)
+                if merged is None:
+                    raise HTTPException(
+                        status_code=status.HTTP_401_UNAUTHORIZED,
+                        detail="Пользователь не найден",
+                        headers={"WWW-Authenticate": "Bearer"},
+                    )
+                return merged
 
         try:
             user = await self._user_repository.get_by_id(
@@ -188,6 +195,14 @@ class AuthService:
         make_transient_to_detached(user)
         return user
 
+    async def _refresh_user_cache(self, user: User) -> None:
+        """Сбрасывает устаревший Redis-снимок и записывает актуальные поля User."""
+        try:
+            await self._user_cache.delete_by_user_pk(user.primary_key)
+            await self._user_cache.set_from_user_fields(fields=user_to_cache_fields(user))
+        except Exception as exc:
+            logger.warning("Failed to refresh user cache for pk %s: %s", user.primary_key, exc)
+
     @staticmethod
     def _ensure_user_is_active(user: User) -> None:
         """Блокирует доступ, если пользователь не прошёл пароль деканата (аналог is_active)."""
@@ -207,6 +222,7 @@ class AuthService:
         )
         if updated_user is None:
             raise RuntimeError("User not found after last_login update")
+        await self._refresh_user_cache(updated_user)
         return (
             MaxInitAuthResponseDTO(password_required=False, authenticated=True),
             self._issue_token(updated_user),
@@ -241,6 +257,7 @@ class AuthService:
         )
         if updated_user is None:
             raise RuntimeError("User not found after password verification update")
+        await self._refresh_user_cache(updated_user)
         return self._issue_token(updated_user)
 
     def session_from_user(self, user: User) -> AuthSessionDTO:

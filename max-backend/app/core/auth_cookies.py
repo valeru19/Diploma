@@ -6,6 +6,8 @@ import time
 
 from fastapi import Request, Response
 
+from urllib.parse import urlparse
+
 from app.core.config import Settings
 
 
@@ -31,12 +33,29 @@ def _cookie_secure(settings: Settings, request: Request | None) -> bool:
     return _request_is_https(request)
 
 
+def _is_cross_site_cookie_context(request: Request | None) -> bool:
+    """Mini app в iframe desktop MAX: Origin web.max.ru, Host — наш домен."""
+    if request is None:
+        return False
+    origin = request.headers.get("origin", "").strip()
+    if not origin:
+        return False
+    parsed = urlparse(origin)
+    origin_host = (parsed.hostname or "").lower()
+    if not origin_host:
+        return False
+    request_host = (request.headers.get("host") or "").split(":")[0].lower()
+    return bool(request_host) and origin_host != request_host
+
+
 def _cookie_samesite(settings: Settings, request: Request | None, secure: bool) -> str:
     """
-    SameSite из .env; для HTTPS WebView/mini app при lax в .env — none + Secure.
-  """
+    SameSite из .env; для HTTPS и iframe (desktop) — none + Secure.
+    """
     configured = settings.auth_cookie_samesite.strip().lower()
-    if secure and configured == "lax" and _request_is_https(request):
+    if configured == "none":
+        return "none"
+    if secure and (_is_cross_site_cookie_context(request) or _request_is_https(request)):
         return "none"
     return configured
 

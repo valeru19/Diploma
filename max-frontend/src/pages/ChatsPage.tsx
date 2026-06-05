@@ -1,15 +1,18 @@
 /**
  * Страница «Беседы» — локальный каталог chats (max_chat_id, title, is_active).
  *
- * «Обновить из MAX» — POST /chats/sync-from-max-platform (подтягивает беседы, где есть бот).
- * Редактирование title/is_active не трогает MAX API, только нашу БД.
+ * Список наполняется автоматически: страница периодически вызывает sync-catalog
+ * (подтягивает беседы MAX, где состоит бот) без ручной кнопки.
+ * «Удалить» выводит бота из беседы в MAX — беседа вернётся только при ручном
+ * повторном добавлении бота. Редактирование title/is_active меняет только нашу БД.
  */
 import { useCallback, useEffect, useState } from "react";
 
-import { ChatDTO, deleteChat, listChats, syncChatsFromMaxPlatform, updateChat } from "@/api/chats";
+import { ChatDTO, deleteChat, listChats, syncChatsCatalog, updateChat } from "@/api/chats";
 import { EmptyState } from "@/components/EmptyState";
 import { ChatsGridSkeleton } from "@/components/Skeleton";
 import { PageErrorToast } from "@/components/PageErrorToast";
+import { confirmUserAction } from "@/lib/confirmUserAction";
 import { extractApiError } from "@/lib/errors";
 import { useScrollToExpandedElement } from "@/lib/useScrollToExpandedElement";
 
@@ -19,40 +22,71 @@ export function ChatsPage() {
   const [busy, setBusy] = useState<boolean>(false);
   const [loadingList, setLoadingList] = useState<boolean>(true);
   const [editingId, setEditingId] = useState<number | null>(null);
+  const [deletingId, setDeletingId] = useState<number | null>(null);
   const [editTitle, setEditTitle] = useState<string>("");
   const [editActive, setEditActive] = useState<boolean>(true);
   const editingCardRef = useScrollToExpandedElement<HTMLElement>(editingId);
 
-  const reload = useCallback(async () => {
-    setLoadingList(true);
+  const CATALOG_POLL_MS = 3000;
+
+  const refreshCatalog = useCallback(async (options?: { silent?: boolean }) => {
+    const silent = options?.silent ?? false;
+    if (!silent) {
+      setLoadingList(true);
+    }
+    try {
+      setChats(await syncChatsCatalog());
+    } catch (err: unknown) {
+      if (!silent) {
+        setError(extractApiError(err) ?? "Не удалось обновить список бесед");
+      }
+    } finally {
+      if (!silent) {
+        setLoadingList(false);
+      }
+    }
+  }, []);
+
+  const reload = useCallback(async (options?: { silent?: boolean }) => {
+    const silent = options?.silent ?? false;
+    if (!silent) {
+      setLoadingList(true);
+    }
     try {
       setChats(await listChats());
     } catch (err: unknown) {
-      setError(extractApiError(err) ?? "Не удалось получить список бесед");
+      if (!silent) {
+        setError(extractApiError(err) ?? "Не удалось получить список бесед");
+      }
     } finally {
-      setLoadingList(false);
+      if (!silent) {
+        setLoadingList(false);
+      }
     }
   }, []);
 
   useEffect(() => {
-    void reload();
-  }, [reload]);
+    void refreshCatalog();
+  }, [refreshCatalog]);
 
-  const refreshCatalogFromMax = async () => {
-    if (!window.confirm("Будут загружены все беседы, в которые добавлен бот. Продолжить?")) {
-      return;
-    }
-    setError(null);
-    setBusy(true);
-    try {
-      const next = await syncChatsFromMaxPlatform();
-      setChats(next);
-    } catch (err: unknown) {
-      setError(extractApiError(err) ?? "Не удалось обновить список бесед из MAX");
-    } finally {
-      setBusy(false);
-    }
-  };
+  // Синхронизация с MAX: новая беседа появляется в списке в течение нескольких секунд.
+  useEffect(() => {
+    const tick = () => {
+      if (editingId !== null || busy) return;
+      void refreshCatalog({ silent: true });
+    };
+    const id = window.setInterval(tick, CATALOG_POLL_MS);
+    const onVisible = () => {
+      if (document.visibilityState === "visible") {
+        tick();
+      }
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      window.clearInterval(id);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [editingId, busy, refreshCatalog]);
 
   const startEdit = (chat: ChatDTO) => {
     setEditingId(chat.primary_key);
@@ -82,37 +116,54 @@ export function ChatsPage() {
     }
   };
 
+  const removeFromList = (primaryKey: number) => {
+    setChats((prev) => prev.filter((item) => item.primary_key !== primaryKey));
+  };
+
   const remove = async (chat: ChatDTO) => {
-    if (!window.confirm(`Удалить беседу max_chat_id=${chat.max_chat_id} из каталога?`)) {
+    const label = chat.title?.trim() ? chat.title : `max_chat_id=${chat.max_chat_id}`;
+    if (
+      !confirmUserAction(
+        `Удалить беседу «${label}»? Бот выйдет из неё в MAX. ` +
+          "Беседа появится снова, только если добавить бота в группу вручную.",
+      )
+    ) {
       return;
     }
     setError(null);
     setBusy(true);
+    setDeletingId(chat.primary_key);
     try {
       await deleteChat(chat.primary_key);
-      await reload();
+      if (editingId === chat.primary_key) {
+        cancelEdit();
+      }
+      removeFromList(chat.primary_key);
+      void refreshCatalog({ silent: true });
     } catch (err: unknown) {
-      setError(extractApiError(err) ?? "Не удалось удалить");
+      const detail = extractApiError(err);
+      const status =
+        typeof err === "object" && err !== null && "response" in err
+          ? (err as { response?: { status?: number } }).response?.status
+          : undefined;
+      if (status === 404 || detail === "Chat not found" || detail === "Беседа не найдена") {
+        if (editingId === chat.primary_key) {
+          cancelEdit();
+        }
+        removeFromList(chat.primary_key);
+        void refreshCatalog({ silent: true });
+        return;
+      }
+      setError(detail ?? "Не удалось удалить");
     } finally {
       setBusy(false);
+      setDeletingId(null);
     }
   };
 
   return (
     <>
       <PageErrorToast message={error} onDismiss={() => setError(null)} />
-
-      <div className="chats-page__toolbar row row--actions-sm">
-        <button
-          type="button"
-          className="btn-sync"
-          disabled={busy || loadingList}
-          title="Будут загружены все беседы, в которые добавлен бот"
-          onClick={() => void refreshCatalogFromMax()}
-        >
-          {busy ? <span className="btn-sync__skeleton" aria-busy="true" /> : "Обновить список бесед"}
-        </button>
-      </div>
 
       <div className="card card--surface">
         <h2 className="page-section-title">Список бесед в каталоге</h2>
@@ -121,7 +172,7 @@ export function ChatsPage() {
         ) : chats.length === 0 ? (
           <EmptyState
             title="Здесь пока ничего нет"
-            hint="Добавьте первую беседу через MAX или обновите список из платформы."
+            hint="Добавьте бота в беседу в MAX — она появится в списке автоматически."
           />
         ) : (
           <div className="chat-card-grid">
@@ -185,8 +236,13 @@ export function ChatsPage() {
                       <button type="button" className="secondary btn-hover-warning" disabled={busy} onClick={() => startEdit(chat)}>
                         Изменить
                       </button>
-                      <button type="button" className="secondary btn-hover-danger" disabled={busy} onClick={() => void remove(chat)}>
-                        Удалить
+                      <button
+                        type="button"
+                        className="secondary btn-hover-danger"
+                        disabled={busy || deletingId === chat.primary_key}
+                        onClick={() => void remove(chat)}
+                      >
+                        {deletingId === chat.primary_key ? "Удаление…" : "Удалить"}
                       </button>
                     </div>
                   )}

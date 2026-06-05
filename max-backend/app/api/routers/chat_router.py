@@ -57,15 +57,21 @@ async def list_chats_from_max_platform(
     return await service.list_platform_bot_chats()
 
 
-@router.post("/sync-from-max-platform", response_model=list[ChatDTO])
+@router.post("/sync-catalog", response_model=list[ChatDTO])
 @limiter.limit(settings.api_rate_limit_write)
-async def sync_chats_from_max_platform(
+async def sync_chats_catalog(
     request: Request,
     service: FromDishka[ChatService],
 ) -> list[ChatDTO]:
-    """Создаёт в БД недостающие `chats` по ответу MAX и возвращает полный локальный список."""
+    """
+    Синхронизировать каталог с MAX и вернуть актуальный список.
+
+    Вызывается мини-приложением на странице «Беседы», чтобы новая беседа появилась
+    сразу после добавления бота, не дожидаясь Celery beat.
+    """
     _ = request
-    return await service.sync_platform_chats_into_catalog()
+    await service.sync_platform_chats_into_catalog()
+    return await service.list_catalog()
 
 
 @router.get("/{chat_primary_key}", response_model=ChatDTO)
@@ -101,6 +107,34 @@ async def delete_chat(
     service: FromDishka[ChatService],
 ) -> Response:
     """Удаляет локальную запись Chat из нашей БД."""
+    _ = request
+    await service.delete(chat_primary_key)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+# POST-алиасы записи: часть reverse-proxy режет PATCH/DELETE (405 Method Not Allowed),
+# поэтому фронт mini app использует эти эндпоинты вместо PATCH/DELETE.
+@router.post("/{chat_primary_key}/update", response_model=ChatDTO)
+@limiter.limit(settings.api_rate_limit_write)
+async def update_chat_via_post(
+    request: Request,
+    chat_primary_key: int,
+    payload: ChatUpdateRequestDTO,
+    service: FromDishka[ChatService],
+) -> ChatDTO:
+    """POST-алиас PATCH /chats/{id}."""
+    _ = request
+    return await service.update(chat_primary_key, payload)
+
+
+@router.post("/{chat_primary_key}/delete", status_code=status.HTTP_204_NO_CONTENT)
+@limiter.limit(settings.api_rate_limit_write)
+async def delete_chat_via_post(
+    request: Request,
+    chat_primary_key: int,
+    service: FromDishka[ChatService],
+) -> Response:
+    """POST-алиас DELETE /chats/{id}."""
     _ = request
     await service.delete(chat_primary_key)
     return Response(status_code=status.HTTP_204_NO_CONTENT)

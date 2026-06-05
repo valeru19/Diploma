@@ -31,6 +31,11 @@ class Settings(BaseSettings):
     api_rate_limit_write: str = Field(default="30/minute", alias="API_RATE_LIMIT_WRITE")
     celery_queue_poll_interval_sec: int = Field(default=5, alias="CELERY_QUEUE_POLL_INTERVAL_SEC")
     celery_dispatch_batch_size: int = Field(default=100, alias="CELERY_DISPATCH_BATCH_SIZE")
+    chat_catalog_sync_interval_sec: int = Field(
+        default=60,
+        alias="CHAT_CATALOG_SYNC_INTERVAL_SEC",
+        description="Период авто-синхронизации каталога бесед из MAX (бот добавлен в беседу → она появляется в каталоге).",
+    )
     startup_broadcast_text: str = Field(
         default="Бот запущен и готов к работе.",
         alias="STARTUP_BROADCAST_TEXT",
@@ -155,7 +160,12 @@ class Settings(BaseSettings):
 
     @property
     def cors_allow_origins_list(self) -> list[str]:
-        return [origin.strip() for origin in self.cors_allow_origins.split(",") if origin.strip()]
+        origins = [origin.strip() for origin in self.cors_allow_origins.split(",") if origin.strip()]
+        # Desktop/web-клиент MAX (iframe) шлёт Origin https://web.max.ru
+        for extra in ("https://maxbotpnipu.ru", "https://web.max.ru", "https://max.ru"):
+            if extra not in origins:
+                origins.append(extra)
+        return origins
 
     @property
     def auth_admin_max_user_id_set(self) -> set[int]:

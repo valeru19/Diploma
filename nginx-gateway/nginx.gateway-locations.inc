@@ -1,6 +1,10 @@
-# Nginx-балансировщик:
-# - /api/* -> bot-app
-# - всё остальное -> frontend (SPA)
+# Балансировщик gateway:
+# - /api/*   -> bot-app (network_mode: host, слушает host:8000) через host.docker.internal
+# - остальное -> frontend (SPA, bridge-сеть)
+#
+# bot-app/bot-worker в host-сети, т.к. из Docker bridge на этом сервере блокируется
+# исходящий HTTPS к platform-api.max.ru. gateway (bridge) достаёт API по
+# host.docker.internal (см. extra_hosts: host-gateway в docker-compose.yml).
 
 client_max_body_size 64m;
 
@@ -18,7 +22,7 @@ location = /miniapp {
 }
 
 location /api/ {
-    proxy_pass http://bot-app:8000/;
+    proxy_pass http://host.docker.internal:8000/;
     proxy_http_version 1.1;
 
     proxy_connect_timeout 10s;

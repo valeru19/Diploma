@@ -26,7 +26,12 @@ celery_app.conf.update(
         "dispatch-due-delivery-queue-items": {
             "task": "app.worker.tasks.dispatch_due_delivery_queue_items",
             "schedule": schedule(settings.celery_queue_poll_interval_sec),
-        }
+        },
+        # Подтягивает в каталог беседы, в которые добавлен бот (авто-загрузка без ручной кнопки).
+        "sync-bot-chats-into-catalog": {
+            "task": "app.worker.tasks.sync_bot_chats_into_catalog",
+            "schedule": schedule(settings.chat_catalog_sync_interval_sec),
+        },
     },
 )
 

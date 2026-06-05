@@ -19,7 +19,12 @@ from app.api.services.message_service import (
     InvalidMediaAssetException,
     MessageDeleteForbiddenException,
 )
-from app.core.exceptions import NotFoundException, SessionProbeDisabledException, ValidationException
+from app.core.exceptions import (
+    MaxPlatformUnavailableException,
+    NotFoundException,
+    SessionProbeDisabledException,
+    ValidationException,
+)
 
 
 def register_exception_handlers(app: FastAPI) -> None:
@@ -36,6 +41,15 @@ def register_exception_handlers(app: FastAPI) -> None:
     async def validation_handler(_request: Request, exc: ValidationException) -> JSONResponse:
         return JSONResponse(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            content={"detail": exc.detail},
+        )
+
+    @app.exception_handler(MaxPlatformUnavailableException)
+    async def max_platform_unavailable_handler(
+        _request: Request, exc: MaxPlatformUnavailableException
+    ) -> JSONResponse:
+        return JSONResponse(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             content={"detail": exc.detail},
         )
 

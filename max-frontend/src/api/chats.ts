@@ -1,8 +1,8 @@
 /**
  * Локальный каталог бесед (таблица chats) и список бесед из MAX API.
  *
- * DeliveriesPage использует listMaxPlatformChats для чекбоксов;
- * syncChatsFromMaxPlatform — кнопка «Обновить из MAX» на ChatsPage.
+ * Каталог наполняется автоматически: бэкенд периодически подтягивает беседы,
+ * в которые добавлен бот. DeliveriesPage использует listMaxPlatformChats для чекбоксов.
  */
 import { apiClient } from "@/api/client";
 
@@ -28,15 +28,15 @@ export async function listChats(): Promise<ChatDTO[]> {
   return data;
 }
 
-/** Беседы MAX, где добавлен бот (GET /chats на стороне платформы). */
-export async function listMaxPlatformChats(): Promise<MaxPlatformChatDTO[]> {
-  const { data } = await apiClient.get<MaxPlatformChatDTO[]>("/chats/from-max-platform");
+/** Синхронизация с MAX (новые беседы с ботом) + актуальный каталог. Для страницы «Беседы». */
+export async function syncChatsCatalog(): Promise<ChatDTO[]> {
+  const { data } = await apiClient.post<ChatDTO[]>("/chats/sync-catalog");
   return data;
 }
 
-/** Создаёт в БД строки chats по списку MAX и возвращает обновлённый каталог. */
-export async function syncChatsFromMaxPlatform(): Promise<ChatDTO[]> {
-  const { data } = await apiClient.post<ChatDTO[]>("/chats/sync-from-max-platform");
+/** Беседы MAX, где добавлен бот (GET /chats на стороне платформы). */
+export async function listMaxPlatformChats(): Promise<MaxPlatformChatDTO[]> {
+  const { data } = await apiClient.get<MaxPlatformChatDTO[]>("/chats/from-max-platform");
   return data;
 }
 
@@ -54,14 +54,16 @@ export async function createChat(payload: {
   return data;
 }
 
+// Запись через POST: внешний reverse-proxy режет PATCH/DELETE (405), поэтому
+// используем POST-алиасы бэкенда вместо apiClient.patch/delete.
 export async function updateChat(
   primaryKey: number,
   payload: { title?: string | null; is_active?: boolean | null },
 ): Promise<ChatDTO> {
-  const { data } = await apiClient.patch<ChatDTO>(`/chats/${primaryKey}`, payload);
+  const { data } = await apiClient.post<ChatDTO>(`/chats/${primaryKey}/update`, payload);
   return data;
 }
 
 export async function deleteChat(primaryKey: number): Promise<void> {
-  await apiClient.delete(`/chats/${primaryKey}`);
+  await apiClient.post(`/chats/${primaryKey}/delete`);
 }

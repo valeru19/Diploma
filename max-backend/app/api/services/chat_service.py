@@ -1,3 +1,4 @@
+import httpx
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.dto.chat import (
@@ -6,9 +7,10 @@ from app.api.dto.chat import (
     ChatUpdateRequestDTO,
     MaxPlatformChatDTO,
 )
+from app.bot.chat_catalog_sync import sync_chats_catalog_add_only
 from app.bot.client import MaxApiClient
 from app.bot.max_chat_payload import extract_chat_id, extract_chat_title
-from app.core.exceptions import NotFoundException, ValidationException
+from app.core.exceptions import MaxPlatformUnavailableException, NotFoundException, ValidationException
 from app.models.chat import Chat
 from app.repositories.chat_repository import ChatRepository
 from app.repositories.delivery_queue_repository import DeliveryQueueRepository
@@ -75,13 +77,30 @@ class ChatService:
         chats = await self._chat_repository.get_all(self._session, order_by="primary_key")
         return [self._to_dto(chat) for chat in chats]
 
+    async def sync_platform_chats_into_catalog(self) -> int:
+        """
+        Немедленно подтянуть новые беседы из MAX (где состоит бот) в локальный каталог.
+
+        Тот же add-only смысл, что у Celery `sync_bot_chats_into_catalog`, но в HTTP-запросе
+        для мини-приложения (страница «Беседы»).
+        """
+        try:
+            payload = await self._max_client.get_chats()
+        except httpx.HTTPError as exc:
+            raise MaxPlatformUnavailableException() from exc
+        raw_items = payload.get("chats", [])
+        return await sync_chats_catalog_add_only(self._session, self._chat_repository, raw_items)
+
     async def list_platform_bot_chats(self) -> list[MaxPlatformChatDTO]:
         """
         Беседы из MAX API, в которых состоит бот (тот же источник, что стартовая рассылка).
 
         Локальный каталог `chats` может быть пустым: стартовая рассылка не создаёт там строки.
         """
-        payload = await self._max_client.get_chats()
+        try:
+            payload = await self._max_client.get_chats()
+        except httpx.ConnectError as exc:
+            raise MaxPlatformUnavailableException() from exc
         raw_items = payload.get("chats", [])
         if not isinstance(raw_items, list):
             return []
@@ -111,28 +130,6 @@ class ChatService:
             )
         return out
 
-    async def sync_platform_chats_into_catalog(self) -> list[ChatDTO]:
-        """Создаёт недостающие строки `chats` по списку MAX и подтягивает названия."""
-        platform = await self.list_platform_bot_chats()
-        for row in platform:
-            existing = await self._chat_repository.find_by_conditions(
-                self._session,
-                {"max_chat_id": row.max_chat_id},
-                raise_if_not_found=False,
-            )
-            if existing is None:
-                await self._chat_repository.create(
-                    self._session,
-                    max_chat_id=row.max_chat_id,
-                    title=row.title,
-                    is_active=True,
-                )
-            elif row.title and (existing.title is None or existing.title.strip() == ""):
-                await self._chat_repository.update(self._session, existing.primary_key, title=row.title)
-
-        await self._session.flush()
-        return await self.list_catalog()
-
     async def update(self, primary_key: int, payload: ChatUpdateRequestDTO) -> ChatDTO:
         """Обновляет служебные поля чата (например, title/is_active)."""
         updates = payload.model_dump(exclude_unset=True)
@@ -142,11 +139,46 @@ class ChatService:
         return self._to_dto(chat)
 
     async def delete(self, primary_key: int) -> None:
-        """Удаляет Chat по внутреннему ID вместе с записями очереди доставки."""
+        """
+        Безвозвратное удаление беседы: сначала бот выходит из неё в MAX,
+        затем чистим очередь доставки и локальную запись.
+
+        Пока бот не в беседе, авто-синхронизация её не вернёт — беседа появится
+        снова только после ручного добавления бота в группу.
+        """
+        chat = await self._chat_repository.get_by_id(
+            self._session,
+            primary_key,
+            raise_if_not_found=False,
+        )
+        if chat is None:
+            raise NotFoundException("Chat not found")
+
+        await self._leave_max_chat(chat.max_chat_id)
+
         await self._delivery_queue_repository.delete_by_chat_primary_key(self._session, primary_key)
         deleted = await self._chat_repository.delete(self._session, primary_key)
         if not deleted:
             raise NotFoundException("Chat not found")
+
+    async def _leave_max_chat(self, max_chat_id: int) -> None:
+        """
+        Выводит бота из беседы MAX. Идемпотентно: 403/404 (бот уже не участник) —
+        не ошибка. При сетевом сбое/ошибке MAX поднимаем исключение, чтобы не
+        удалять локальную запись (иначе беседа вернётся при следующей синхронизации).
+        """
+        try:
+            await self._max_client.leave_chat(max_chat_id)
+        except httpx.HTTPStatusError as exc:
+            if exc.response.status_code in (403, 404):
+                return
+            raise MaxPlatformUnavailableException(
+                "Не удалось вывести бота из беседы в MAX. Повторите попытку позже."
+            ) from exc
+        except httpx.HTTPError as exc:
+            raise MaxPlatformUnavailableException(
+                "Не удалось вывести бота из беседы в MAX. Повторите попытку позже."
+            ) from exc
 
     @staticmethod
     def _to_dto(chat: Chat) -> ChatDTO:

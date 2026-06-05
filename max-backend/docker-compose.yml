@@ -100,6 +100,18 @@ services:
       dockerfile: Dockerfile
     container_name: max-bot-frontend
     restart: unless-stopped
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:4173/miniapp/').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
 
   # Nginx-балансировщик: /api -> bot-app, остальное -> frontend.
   # Mini app URL в MAX: https://<домен>/miniapp/
@@ -113,7 +125,7 @@ services:
       bot-app:
         condition: service_healthy
       frontend:
-        condition: service_started
+        condition: service_healthy
     ports:
       - "8080:80"
       - "8443:443"

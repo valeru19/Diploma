@@ -20,6 +20,7 @@ import {
 import { useLocation, useNavigate } from "react-router-dom";
 
 import { authLogout, fetchAuthSession, type AuthSession } from "@/api/auth";
+import { clearBearerAccessToken } from "@/api/authBearer";
 import { markLogoutRequiresManualLogin } from "@/auth/logoutFlag";
 import { registerUnauthorizedHandler } from "@/api/client";
 
@@ -57,6 +58,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       await authLogout();
     } catch {
+      clearBearerAccessToken();
       /* cookie может быть уже недействительна */
     }
     setSession(null);
@@ -67,6 +69,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // Любой защищённый запрос с «протухшей» сессией → выход и /auth (см. shouldEndSessionOnHttpError).
   useEffect(() => {
     registerUnauthorizedHandler(() => {
+      clearBearerAccessToken();
       setSession(null);
       if (!location.pathname.startsWith("/auth")) {
         navigate("/auth", { replace: true, state: { from: location } });

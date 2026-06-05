@@ -39,3 +39,5 @@ class MaxInitAuthResponseDTO(BaseModel):
 
     password_required: bool
     authenticated: bool = False
+    # Fallback для desktop MAX / браузера, когда HttpOnly cookie в iframe не сохраняется.
+    access_token: str | None = None

@@ -29,12 +29,17 @@ def _extract_access_token(
     *,
     settings_auth_cookie_name: str,
 ) -> str | None:
-    """Приоритет: HttpOnly cookie, затем Authorization: Bearer."""
+    """
+    Bearer из заголовка — приоритетнее cookie.
+
+    В desktop MAX (iframe web.max.ru) cookie часто не сохраняется или остаётся
+    устаревшая после logout; фронт кладёт свежий JWT в Authorization после init/password.
+  """
+    if credentials is not None and credentials.credentials:
+        return credentials.credentials
     cookie_token = request.cookies.get(settings_auth_cookie_name)
     if cookie_token:
         return cookie_token
-    if credentials is not None and credentials.credentials:
-        return credentials.credentials
     return None
 
 

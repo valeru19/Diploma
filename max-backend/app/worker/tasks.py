@@ -20,6 +20,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.orm import selectinload
 
+from app.bot.chat_catalog_sync import sync_chats_catalog_add_only
 from app.bot.client import MaxApiClient
 from app.bot.media_delivery import (
     deliver_message_with_media_to_chat,
@@ -33,6 +34,7 @@ from app.models.delivery_queue import DeliveryQueue
 from app.models.media_asset import MediaAsset
 from app.models.message import Message
 from app.models.message_media_link import MessageMediaLink
+from app.repositories.chat_repository import ChatRepository
 from app.repositories.delivery_queue_repository import DeliveryQueueRepository
 from app.storage.local_media_storage import LocalMediaStorage
 from app.utils.logger import get_logger
@@ -120,6 +122,51 @@ async def _dispatch_due_delivery_queue_items() -> int:
 @celery_app.task(name="app.worker.tasks.dispatch_due_delivery_queue_items")
 def dispatch_due_delivery_queue_items() -> int:
     return asyncio.run(_dispatch_due_delivery_queue_items())
+
+
+async def _sync_bot_chats_into_catalog() -> int:
+    """
+    Авто-загрузка каталога: создаёт строки `chats` для бесед MAX, где состоит бот.
+
+    Add-only: ничего не удаляем (ответ GET /chats может быть частичным/постраничным),
+    поэтому беседа, из которой бот вышел, просто не приходит в списке и не пересоздаётся.
+    Удаление беседы из каталога делает ChatService.delete (вывод бота из беседы).
+    """
+    client = MaxApiClient(
+        base_url=settings.max_api_base_url,
+        token=settings.max_token,
+        timeout=settings.max_request_timeout,
+    )
+    try:
+        payload = await client.get_chats()
+    except httpx.HTTPError as exc:
+        logger.warning("chat_catalog_sync_max_unavailable", error=str(exc))
+        return 0
+    finally:
+        await client.aclose()
+
+    raw_items = payload.get("chats", [])
+    if not isinstance(raw_items, list):
+        return 0
+
+    engine, session_factory = _make_worker_session_factory()
+    added = 0
+    try:
+        async with session_factory() as session:
+            repository = ChatRepository()
+            added = await sync_chats_catalog_add_only(session, repository, raw_items)
+            await session.commit()
+    finally:
+        await engine.dispose()
+
+    if added:
+        logger.info("chat_catalog_sync_added", count=added)
+    return added
+
+
+@celery_app.task(name="app.worker.tasks.sync_bot_chats_into_catalog")
+def sync_bot_chats_into_catalog() -> int:
+    return asyncio.run(_sync_bot_chats_into_catalog())
 
 
 async def _send_message_via_max(

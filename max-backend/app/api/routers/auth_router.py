@@ -45,6 +45,20 @@ def _apply_session_cookie(
     set_auth_cookie(response, issued.token, issued.expires_at, app_settings, request)
 
 
+def _with_access_token(
+    result: MaxInitAuthResponseDTO,
+    issued: IssuedAccessToken | None,
+) -> MaxInitAuthResponseDTO:
+    """Дублирует JWT в теле ответа, если cookie в iframe (desktop) не приживается."""
+    if issued is None:
+        return result
+    return MaxInitAuthResponseDTO(
+        password_required=result.password_required,
+        authenticated=result.authenticated,
+        access_token=issued.token,
+    )
+
+
 @router.post(
     "/token",
     response_model=AuthTokenDTO,
@@ -82,11 +96,15 @@ async def auth_session_probe(
     if not app_settings.auth_session_probe_enabled:
         raise SessionProbeDisabledException()
     name = app_settings.auth_cookie_name
+    has_bearer = bool(request.headers.get("authorization", "").lower().startswith("bearer "))
     return {
         "cookie_names": list(request.cookies.keys()),
         "has_auth_cookie": name in request.cookies,
+        "has_authorization_bearer": has_bearer,
         "forwarded_proto": request.headers.get("x-forwarded-proto"),
         "origin": request.headers.get("origin"),
+        "referer": request.headers.get("referer"),
+        "user_agent": request.headers.get("user-agent"),
     }
 
 
@@ -134,7 +152,7 @@ async def auth_init_data(
     result, issued = await service.authenticate_init_data(payload.init_data)
     if issued is not None:
         _apply_session_cookie(request, response, issued, app_settings)
-    return result
+    return _with_access_token(result, issued)
 
 
 @router.post("/password", response_model=MaxInitAuthResponseDTO)
@@ -149,5 +167,8 @@ async def auth_with_password(
     """Проверка пароля: cookie-сессия + PasswordAttemptGuard по max_user_id."""
     issued = await service.authenticate_with_password(payload.init_data, payload.password)
     _apply_session_cookie(request, response, issued, app_settings)
-    return MaxInitAuthResponseDTO(password_required=False, authenticated=True)
-
+    return _with_access_token(
+        MaxInitAuthResponseDTO(password_required=False, authenticated=True),
+        issued,
+    )
+
