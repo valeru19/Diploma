@@ -38,6 +38,8 @@
 - **Очередь** в PostgreSQL: захват «созревших» строк через **`FOR UPDATE SKIP LOCKED`**; Celery-retry при сбоях MAX (`attachment.not.ready` и др.).
 - **Медиа**: `POST /media/upload`, хранилище `storage/uploads`, группировка вложений при отправке в MAX (`media_delivery.py`).
 - **Фронт**: cookie-сессия, выбор вложений, валидация доставки, экран «История отправки»; адаптивная карточная вёрстка; футер NextCore.
+- **Контур обучающегося**: заказ справок, «Мои заявки», справочная информация; бейдж в шапке при готовых справках (`ready`).
+- **Контур деканата — заявки на справки**: реестр, смена статуса без перезагрузки страницы, бейдж «Принята» в навигации; карточки с цветовой индикацией статуса.
 - **Продакшен**: `GET /health/ready`, флаги `STARTUP_BROADCAST_ENABLED`, `AUTH_SESSION_PROBE_ENABLED` (см. `max-backend/.env.example`).
 
 ## Состав каталога: описание каждого документа
@@ -88,20 +90,27 @@
 
 ## Подкаталог `диаграммы C4/`
 
-**C4** — методология описания архитектуры на четырёх уровнях детализации: **Context** (система и её окружение), **Container** (крупные исполняемые части), **Component** (внутренние компоненты контейнера), **Code/Class** (классы). Диаграммы написаны на **PlantUML** (текстовый язык описания диаграмм; файлы `.puml` компилируются в картинки).
+**C4** (Brown) — методология описания архитектуры; в отчёте используются уровни **Context** и **Container** (рис. 1–2 в `VKR/otchet.md`). Диаграммы написаны на **PlantUML** (файлы `.puml` компилируются в PNG/SVG для Word).
 
 | Файл | Уровень | Что показывает |
 |------|---------|----------------|
-| `диаграммы C4/context-diagram.puml` | Context | Система целиком и её внешнее окружение: сотрудник деканата, участники бесед, mini app (`max-frontend`), `max-backend`, MAX Platform API, MAX-клиент, PostgreSQL, Redis, конфигурация. Связи и протоколы между ними. |
-| `диаграммы C4/container-diagram.puml` | Container | Контейнеры docker-compose: `gateway` (nginx), `frontend` (Vite), `bot-app` (FastAPI), `bot-worker` и `bot-beat` (Celery), `migrate` (Alembic), а также `postgres` и `redis`. Кто с кем и по какому протоколу общается. |
-| `диаграммы C4/component-diagram.puml` | Component | Внутренние компоненты `bot-app` и Celery worker: composition root (`main.py`), DI-провайдер (Dishka), настройки, лимитер, реестр роутеров, роутеры и сервисы (Auth/Broadcast/Chat/Message/Delivery/Media), security-хелперы, JWT/denylist/guard/cookie, MAX-клиент, репозитории, модели, задачи Celery. |
-| `диаграммы C4/class-diagram.puml` | Class | Основные классы и их связи: `Settings`, DI `AppProvider`, ORM-`Base` и модели (`User`, `Chat`, `Message`, `MediaAsset`, `MessageMediaLink`, `BroadcastLog`), репозитории, сервисы, DTO, `JwtTokenService`, `PasswordAttemptGuard`, `MaxApiClient`, задачи worker. |
+| `диаграммы C4/context-diagram.puml` | Context | Система и окружение: сотрудник деканата, студент, участники бесед, mini app (`max-frontend`), `max-backend`, MAX Platform API, MAX-клиент, PostgreSQL (13 таблиц), Redis, конфигурация. |
+| `диаграммы C4/container-diagram.puml` | Container | Контейнеры docker-compose: `gateway`, `frontend`, `bot-app`, `bot-worker`, `bot-beat`, `migrate`, `postgres`, `redis`. |
 
 Подкаталог `диаграммы C4/lib/` — **подключаемые библиотеки PlantUML**, не самостоятельные диаграммы:
 - `lib/c4/` — макросы методологии C4 (`C4.puml`, `C4_Context.puml`, `C4_Container.puml`, `C4_Component.puml`): определяют функции `Person`, `System`, `Container`, `Rel` и т. п.
 - `lib/sprites/` — иконки технологий (`python`, `postgresql`, `redis`, `nginx`, `vite`, `celery`, `alembic`, `docker`), подключаемые в диаграммы через `<$имя>`.
 
 > **Примечание.** Отдельные диаграммы могут ещё ссылаться на устаревшее рабочее имя `max-bot`; при расхождении приоритет — у `ПОЯСНИТЕЛЬНАЯ_ЗАПИСКА_К_ДИАГРАММАМ_C4.md` и кода в `max-backend/`.
+
+## Подкаталог `диаграммы use-case/`
+
+**UML Use Case** — функциональные требования (уровень «кто и что делает»). На рисунке только пользовательские акторы; внешние системы — на C4.
+
+| Файл | Что показывает |
+|------|----------------|
+| `диаграммы use-case/use-case-diagram.puml` | 5 агрегированных вариантов использования, 2 актора (сотрудник деканата, пользователь «студент») |
+| `диаграммы use-case/README.md` | Таблица ВИ-0…ВИ-14, правила оформления по ГОСТ 19.701 / ISO 19505 |
 
 ## Подкаталог `схемы БД/`
 

@@ -1,3 +1,23 @@
+class ForbiddenException(Exception):
+    """Доступ к ресурсу запрещён для текущей роли или пользователя."""
+
+    def __init__(self, detail: str | None = None) -> None:
+        self.detail = detail or "Доступ запрещён"
+        super().__init__(self.detail)
+
+
+class ContingentMismatchException(Exception):
+    """Реквизиты обучающегося не совпали со справочником контингента."""
+
+
+class CertificateRequestDuplicateException(Exception):
+    """Активная заявка того же вида уже существует."""
+
+
+class InvalidCertificateOrderException(Exception):
+    """Некорректные параметры заказа справки."""
+
+
 class NotFoundException(Exception):
     """Сущность не найдена в хранилище."""
 

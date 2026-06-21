@@ -1,0 +1,73 @@
+@startuml
+!pragma teoz true
+skinparam responseMessageBelowArrow true
+title Последовательность входа: проверка запуска WebApp, ветвление по роли, cookie сессии
+
+actor "Пользователь" as user
+participant "MAX Messenger" as max
+participant "frontend\n(Mini App)" as frontend
+participant "bot-app\nauth_router" as auth_router
+participant "bot-app\nAuthService" as auth_service
+database "postgres" as postgres
+database "redis" as redis
+
+== Шаг 1. Проверка запуска WebApp ==
+user -> max : Открывает мини-приложение
+max --> user : Отображает WebView
+max -> frontend : initData (подпись WebApp)
+frontend --> max : ACK загрузки SPA
+user -> frontend : Выбирает роль на экране входа /auth
+
+== Шаг 2. Подтверждение выбранной роли ==
+alt Пользователь выбрал роль «сотрудник деканата»
+  user -> frontend : Подтверждает вход сотрудника
+  frontend -> auth_router : POST /auth/max/init {initData}
+  auth_router -> auth_router : Проверка подписи HMAC
+  auth_router --> auth_router : Подпись верна
+  auth_router -> auth_service : Чтение / создание User
+  auth_service -> postgres : SELECT / INSERT users
+  postgres --> auth_service : Запись пользователя
+  auth_service --> auth_router : User
+  auth_router --> frontend : password_required или Set-Cookie (JWT)
+
+  opt Требуется пароль подразделения
+    frontend --> user : Запрос пароля подразделения
+    user -> frontend : Ввод пароля
+    frontend -> auth_router : POST /auth/max/password {initData, password}
+    auth_router -> auth_service : Сверка хэша пароля
+    auth_service -> redis : Контроль попыток входа
+    redis --> auth_service : Счётчик / блокировка
+    auth_service --> auth_router : password_verified := true
+    auth_router --> frontend : Set-Cookie: HttpOnly JWT
+  end
+  frontend --> user : Вход выполнен или сообщение об ошибке пароля
+
+else Пользователь выбрал роль «студент»
+  user -> frontend : Вводит номер зачётной книжки и ФИО
+  frontend -> auth_router : POST /auth/max/student {initData, реквизиты}
+  auth_router -> auth_router : Проверка HMAC
+  auth_router --> auth_router : Подпись верна
+  auth_router -> auth_service : Сверка с student_roster, привязка max_user_id
+  auth_service -> postgres : SELECT student_roster, UPDATE user_primary_key
+  postgres --> auth_service : Эталонная запись / отказ
+  auth_service --> auth_router : Результат сверки
+  auth_router --> frontend : Set-Cookie: HttpOnly JWT (role=student) или ошибка
+  frontend --> user : Вход выполнен или сообщение об ошибке сверки
+end
+
+== Шаг 3. Автоматическая проверка сессии после входа и переход в область взаимодействия ==
+frontend -> auth_router : GET /auth/max/me
+auth_router -> auth_router : Проверка JWT из cookie
+auth_router --> auth_router : Токен валиден
+auth_router -> auth_service : Проверка jti (не отозван)
+auth_service -> redis : Проверка denylist
+redis --> auth_service : jti не отозван
+auth_service --> auth_router : Сессия активна
+auth_router -> auth_service : Профиль пользователя
+auth_service -> postgres : SELECT users / student_roster
+postgres --> auth_service : Профиль
+auth_service --> auth_router : AuthSession
+auth_router --> frontend : AuthSession (роль)
+frontend --> user : Открыта соответствующая область\nвзаимодействия (App.tsx / StudentAppShell)
+
+@enduml

@@ -1,0 +1,68 @@
+@startuml
+!pragma teoz true
+skinparam responseMessageBelowArrow true
+title Заказ документа пользователем «студент» и оповещение сотрудников деканата
+
+actor "Пользователь «студент»" as student
+participant "frontend\n(CertificateOrderPage)" as frontend
+participant "bot-app\nstudent_router" as student_router
+participant "bot-app\nCertificateRequestService" as cert_service
+database "postgres" as postgres
+participant "bot-worker" as worker
+actor "Сотрудник деканата" as operator
+
+== Шаг 1. Заказ документа ==
+student -> frontend : Выбор вида, параметров формы
+frontend -> student_router : GET /student/certificate-types
+student_router -> cert_service : Список активных видов
+cert_service -> postgres : SELECT certificate_types, variants
+postgres --> cert_service : Справочник
+cert_service --> student_router : CertificateTypeDTO[]
+student_router --> frontend : JSON каталога
+frontend --> student : Отображение перечня
+
+student -> frontend : Подтверждение заказа
+frontend -> student_router : POST /student/certificate-requests
+student_router -> cert_service : create_for_student()
+cert_service -> postgres : Проверка дубликата, INSERT certificate_requests,\nINSERT certificate_events
+postgres --> cert_service : Обращение (status=accepted)
+cert_service --> student_router : CertificateRequestDTO
+student_router --> frontend : 201 Created
+frontend --> student : Сообщение «принята к исполнению»
+
+== Шаг 2. Оповещение персонала (фон) ==
+cert_service -> worker : enqueue notify_dean_new_request
+worker -> postgres : SELECT обращение + roster + вид документа
+postgres --> worker : Данные для текста
+worker -> worker : POST личное сообщение в MAX
+worker --> worker : Доставлено
+worker -> postgres : UPDATE dean_notified_at
+postgres --> worker : OK
+worker --> cert_service : ACK (асинхронно)
+
+operator -> operator : Личное сообщение в MAX\n(ФИО, группа, вид документа)
+
+== Шаг 3. Смена статуса и уведомление студента ==
+operator -> frontend : Реестр обращений, смена статуса
+frontend -> student_router : PATCH /certificate-requests/{id}/status
+note right of student_router
+  Маршрут dean_certificate_request_router
+  (bot-app)
+end note
+student_router -> cert_service : update_status_for_dean()
+cert_service -> postgres : UPDATE status, INSERT certificate_events
+postgres --> cert_service : Обновлённое обращение
+cert_service --> student_router : CertificateRequestDTO
+student_router --> frontend : 200 OK
+frontend --> operator : Строка реестра обновлена
+
+cert_service -> worker : enqueue notify_student_status
+worker -> postgres : SELECT max_user_id по roster
+postgres --> worker : Адресат
+worker -> worker : POST личное сообщение в MAX
+worker --> worker : Доставлено
+worker -> postgres : UPDATE student_last_notified_at
+postgres --> worker : OK
+student -> student : Личное уведомление о статусе
+
+@enduml

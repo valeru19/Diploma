@@ -8,6 +8,7 @@ from app.core.base import Base
 
 if TYPE_CHECKING:
     from app.models.message import Message
+    from app.models.student_roster import StudentRoster
 
 
 class User(Base):
@@ -21,3 +22,7 @@ class User(Base):
     last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     messages: Mapped[list["Message"]] = relationship(back_populates="author")
+    student_roster: Mapped["StudentRoster | None"] = relationship(
+        back_populates="user",
+        uselist=False,
+    )

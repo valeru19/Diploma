@@ -18,6 +18,10 @@ export interface AuthSession {
   user_primary_key: number;
   max_user_id: number;
   is_admin?: boolean;
+  role?: string;
+  student_roster_pk?: number | null;
+  full_name?: string | null;
+  study_group?: string | null;
 }
 
 function applyAccessTokenFromAuthResponse(data: MaxInitAuthResponse): void {

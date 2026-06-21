@@ -1,0 +1,100 @@
+// ER-диаграмма для рисунка 3 ВКР (dbdiagram.io)
+// Без note у полей — иначе появляются чёрные подсказки-артефакты.
+// Соответствие физ. имён — таблица 7 отчёта (users, chats, …).
+// Импорт: dbdiagram.io → Import → Export PNG (масштаб 150–200 %).
+
+Project max_bot_sending_ru {
+  database_type: 'PostgreSQL'
+}
+
+Table пользователи {
+  ид int [pk, increment]
+  ид_max bigint [not null, unique]
+  пароль_подтвержден boolean [not null]
+}
+
+Table беседы {
+  ид int [pk, increment]
+  ид_чата_max bigint [not null, unique]
+  название varchar(255)
+  активна boolean [not null]
+}
+
+Table сообщения {
+  ид int [pk, increment]
+  ид_автора int [ref: > пользователи.ид]
+  текст varchar(4000) [not null]
+}
+
+Table медиафайлы {
+  ид int [pk, increment]
+  путь varchar(512) [not null, unique]
+  тип_mime varchar(127) [not null]
+}
+
+Table медиа_сообщения {
+  ид int [pk, increment]
+  ид_сообщения int [not null, ref: > сообщения.ид]
+  ид_медиа int [not null, ref: > медиафайлы.ид]
+  порядок int [not null]
+}
+
+Table очередь_доставки {
+  ид int [pk, increment]
+  ид_сообщения int [not null, ref: > сообщения.ид]
+  ид_беседы int [not null, ref: > беседы.ид]
+  статус varchar(32) [not null]
+  запланировано timestamptz [not null]
+}
+
+Table журнал_рассылок {
+  ид int [pk, increment]
+  ид_сообщения int [ref: > сообщения.ид]
+  ид_чата bigint [not null]
+  доставлено int [not null]
+  ошибка int [not null]
+}
+
+Table справочник_контингента {
+  ид int [pk, increment]
+  ид_норм varchar(64) [not null, unique]
+  фио varchar(255) [not null]
+  группа varchar(32) [not null]
+  ид_пользователя int [ref: > пользователи.ид]
+}
+
+Table виды_документов {
+  ид int [pk, increment]
+  код varchar(64) [not null, unique]
+  нужен_вариант boolean [not null]
+}
+
+Table варианты_документов {
+  ид int [pk, increment]
+  ид_вида int [not null, ref: > виды_документов.ид]
+  код_варианта varchar(64) [not null]
+}
+
+Table обращения {
+  ид int [pk, increment]
+  ид_контингента int [not null, ref: > справочник_контингента.ид]
+  ид_вида int [not null, ref: > виды_документов.ид]
+  статус varchar(32) [not null]
+  экземпляров int [not null]
+  ид_оператора int [ref: > пользователи.ид]
+}
+
+Table события_обращений {
+  ид int [pk, increment]
+  ид_обращения int [not null, ref: > обращения.ид]
+  статус_был varchar(32)
+  статус_стал varchar(32) [not null]
+  ид_исполнителя int [ref: > пользователи.ид]
+}
+
+Table блоки_справки {
+  ид int [pk, increment]
+  ключ varchar(64) [not null, unique]
+  заголовок varchar(255) [not null]
+  текст_html text [not null]
+}

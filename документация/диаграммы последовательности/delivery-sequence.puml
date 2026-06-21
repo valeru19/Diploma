@@ -1,0 +1,55 @@
+@startuml
+!pragma teoz true
+skinparam responseMessageBelowArrow true
+title Постановка рассылки и фоновая доставка (последовательность)
+
+actor "Сотрудник деканата" as operator
+participant "frontend\n(DeliveriesPage)" as frontend
+participant "bot-app\ndelivery_router" as delivery_router
+participant "bot-app\nDeliveryService" as delivery_service
+database "postgres" as postgres
+participant "bot-beat" as beat
+participant "bot-worker" as worker
+database "redis" as redis
+
+== Шаг 1. Постановка рассылки ==
+operator -> frontend : Выбор сообщения и бесед,\nвремя «сейчас» или отложенное
+frontend -> delivery_router : POST /deliveries/send-now\nили POST /deliveries/schedule
+delivery_router -> delivery_service : Создание элементов очереди
+delivery_service -> postgres : INSERT delivery_queue (status=pending)
+postgres --> delivery_service : Идентификаторы строк
+delivery_service --> delivery_router : DeliveryCreateResultDTO
+delivery_router --> frontend : 200 Accepted (идентификаторы очереди)
+frontend --> operator : Очередь обновлена
+
+== Шаг 2. Фоновая доставка ==
+beat -> worker : dispatch_due_delivery_queue_items
+worker -> postgres : SELECT due pending FOR UPDATE SKIP LOCKED
+postgres --> worker : Строки очереди (status=queued)
+worker -> postgres : UPDATE status=processing
+postgres --> worker : OK
+worker -> postgres : Загрузка Message, Chat, медиа
+postgres --> worker : Данные сообщения и беседы
+worker -> worker : Загрузка вложений (при необходимости)
+worker -> worker : POST /messages в MAX API
+worker --> worker : Подтверждение доставки
+worker -> postgres : status=sent, запись в broadcast_logs
+postgres --> worker : OK
+worker --> beat : Задача завершена
+
+opt Повтор при сбое API
+  worker -> postgres : status=retrying
+  postgres --> worker : OK
+  worker -> redis : Повтор задачи (backoff)
+  redis --> worker : Задача перепоставлена
+end
+
+frontend -> delivery_router : GET /deliveries/queue (опрос)
+delivery_router -> delivery_service : Список элементов очереди
+delivery_service -> postgres : SELECT delivery_queue
+postgres --> delivery_service : Статусы
+delivery_service --> delivery_router : Список DTO
+delivery_router --> frontend : JSON статусов
+frontend --> operator : Отображение очереди и истории
+
+@enduml

@@ -32,6 +32,10 @@ class AuthSessionDTO(BaseModel):
     user_primary_key: int
     max_user_id: int
     is_admin: bool = False
+    role: str = "dean_operator"
+    student_roster_pk: int | None = None
+    full_name: str | None = None
+    study_group: str | None = None
 
 
 class MaxInitAuthResponseDTO(BaseModel):

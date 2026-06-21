@@ -1,0 +1,64 @@
+@startuml
+
+skinparam shadowing false
+skinparam nodesep 40
+skinparam ranksep 70
+skinparam roundcorner 18
+
+skinparam usecase {
+  BackgroundColor #FFFFFF
+  BorderColor #8B4513
+  FontColor #333333
+  FontSize 14
+}
+skinparam actor {
+  BorderColor #333333
+  FontColor #333333
+  FontSize 13
+  BackgroundColor #FFFFFF
+}
+
+title Платформа цифровых сервисов и уведомлений деканата\nдиаграмма вариантов использования (UML)
+
+' 1. Объявление акторов
+actor "Сотрудник\nдеканата" as Dean <<Person>>
+actor "Пользователь\n«студент»" as Student <<Person>>
+
+' 2. Объявление функций (в блоке together, чтобы они держались на одном уровне)
+together {
+  usecase "Организация массовой\nрассылки" as UC2
+  usecase "Обработка реестра\nобращений" as UC3
+  usecase "Аутентификация\nв мини-приложении" as UC1
+  usecase "Заказ документа" as UC4
+  usecase "Просмотр статуса\nи справочных сведений" as UC5
+  usecase "Проверка подписи\ninitData" as UC0
+}
+
+' 3. Горизонтальное выравнивание функций (верхний ряд)
+UC2 -[hidden]right-> UC3
+UC3 -[hidden]right-> UC1
+UC1 -[hidden]right-> UC4
+UC4 -[hidden]right-> UC5
+
+' Вспомогательное выравнивание для <<include>> функции, чтобы она не ломала ряд
+UC1 -[hidden]down-> UC0
+
+' 4. Позиционирование акторов СНИЗУ под функциями
+UC2 -[hidden]down-> Dean
+UC5 -[hidden]down-> Student
+
+' Горизонтальное выравнивание акторов (нижний ряд)
+Dean -[hidden]right-> Student
+
+' 5. Реальные связи взаимодействия (используем -up->, так как акторы внизу, а функции вверху)
+Dean -up-> UC2
+Dean -up-> UC3
+Dean -up-> UC1
+
+Student -up-> UC1
+Student -up-> UC4
+Student -up-> UC5
+
+UC1 ..> UC0 : <<include>>
+
+@enduml

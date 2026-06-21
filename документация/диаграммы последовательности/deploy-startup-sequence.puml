@@ -1,0 +1,63 @@
+@startuml
+!pragma teoz true
+skinparam responseMessageBelowArrow true
+title Последовательность запуска при установке
+
+actor "Администратор" as admin
+participant "Docker Compose" as compose
+database "postgres" as postgres
+database "redis" as redis
+participant "migrate" as migrate
+participant "bot-app" as bot_app
+participant "bot-beat" as beat
+participant "bot-worker" as worker
+participant "frontend" as frontend
+participant "gateway" as gateway
+
+admin -> compose : docker compose up --build -d
+compose --> admin : Принята команда
+
+compose -> postgres : start
+postgres --> compose : ready (healthcheck OK)
+
+compose -> redis : start
+redis --> compose : ready
+
+compose -> migrate : alembic upgrade head
+migrate -> postgres : Применение схемы (DDL)
+postgres --> migrate : Схема актуальна
+migrate --> compose : exit 0
+compose --> migrate : Контейнер завершён
+
+compose -> bot_app : start
+bot_app -> postgres : connect
+postgres --> bot_app : Соединение установлено
+bot_app -> redis : connect
+redis --> bot_app : Соединение установлено
+bot_app --> compose : /health/ready = OK
+
+compose -> beat : start
+beat -> redis : Подключение к брокеру
+redis --> beat : Подключено
+beat --> compose : running
+
+compose -> worker : start (после bot-app healthy)
+worker -> redis : Подключение к брокеру
+redis --> worker : Подключено
+worker -> postgres : connect
+postgres --> worker : Соединение установлено
+worker --> compose : running
+
+compose -> frontend : start
+frontend --> compose : HTTP :4173 OK
+
+compose -> gateway : start (depends_on frontend, bot-app)
+gateway -> frontend : Проверка /miniapp
+frontend --> gateway : 200 OK
+gateway -> bot_app : Проверка /api/health
+bot_app --> gateway : 200 OK
+gateway --> compose : Порты 8080/8443 опубликованы
+
+compose --> admin : Стек запущен
+
+@enduml

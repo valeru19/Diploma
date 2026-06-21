@@ -14,15 +14,24 @@ from app.core.password_attempt_guard import PasswordAttemptGuard
 from app.core.token_revocation_store import TokenRevocationStore
 from app.api.services.auth_service import AuthService
 from app.api.services.broadcast_service import BroadcastService
+from app.api.services.certificate_catalog_service import CertificateCatalogService
+from app.api.services.certificate_request_service import CertificateRequestService
 from app.api.services.chat_service import ChatService
 from app.api.services.delivery_service import DeliveryService
 from app.api.services.message_service import MessageService
+from app.api.services.student_auth_service import StudentAuthService
+from app.api.services.student_info_service import StudentInfoService
 from app.repositories.broadcast_repository import BroadcastRepository
+from app.repositories.certificate_request_event_repository import CertificateRequestEventRepository
+from app.repositories.certificate_request_repository import CertificateRequestRepository
+from app.repositories.certificate_type_repository import CertificateTypeRepository
 from app.repositories.chat_repository import ChatRepository
 from app.repositories.delivery_queue_repository import DeliveryQueueRepository
 from app.repositories.media_asset_repository import MediaAssetRepository
 from app.repositories.message_media_link_repository import MessageMediaLinkRepository
 from app.repositories.message_repository import MessageRepository
+from app.repositories.student_info_block_repository import StudentInfoBlockRepository
+from app.repositories.student_roster_repository import StudentRosterRepository
 from app.api.services.media_service import MediaService
 from app.repositories.auth_user_cache_repository import AuthUserCacheRepository
 from app.repositories.user_repository import UserRepository
@@ -93,6 +102,26 @@ class AppProvider(Provider):
     @provide(scope=Scope.REQUEST)
     def provide_user_repository(self) -> UserRepository:
         return UserRepository()
+
+    @provide(scope=Scope.REQUEST)
+    def provide_student_roster_repository(self) -> StudentRosterRepository:
+        return StudentRosterRepository()
+
+    @provide(scope=Scope.REQUEST)
+    def provide_certificate_type_repository(self) -> CertificateTypeRepository:
+        return CertificateTypeRepository()
+
+    @provide(scope=Scope.REQUEST)
+    def provide_certificate_request_repository(self) -> CertificateRequestRepository:
+        return CertificateRequestRepository()
+
+    @provide(scope=Scope.REQUEST)
+    def provide_certificate_request_event_repository(self) -> CertificateRequestEventRepository:
+        return CertificateRequestEventRepository()
+
+    @provide(scope=Scope.REQUEST)
+    def provide_student_info_block_repository(self) -> StudentInfoBlockRepository:
+        return StudentInfoBlockRepository()
 
     @provide(scope=Scope.APP)
     def provide_max_client(self, settings: Settings) -> MaxApiClient:
@@ -233,6 +262,7 @@ class AppProvider(Provider):
         token_revocation_store: TokenRevocationStore,
         password_attempt_guard: PasswordAttemptGuard,
         auth_user_cache_repository: AuthUserCacheRepository,
+        student_roster_repository: StudentRosterRepository,
     ) -> AuthService:
         return AuthService(
             session=session,
@@ -242,6 +272,67 @@ class AppProvider(Provider):
             token_revocation_store=token_revocation_store,
             password_attempt_guard=password_attempt_guard,
             auth_user_cache_repository=auth_user_cache_repository,
+            student_roster_repository=student_roster_repository,
+        )
+
+    @provide(scope=Scope.REQUEST)
+    def provide_student_auth_service(
+        self,
+        session: AsyncSession,
+        user_repository: UserRepository,
+        student_roster_repository: StudentRosterRepository,
+        settings: Settings,
+        jwt_token_service: JwtTokenService,
+    ) -> StudentAuthService:
+        return StudentAuthService(
+            session=session,
+            user_repository=user_repository,
+            student_roster_repository=student_roster_repository,
+            settings=settings,
+            jwt_token_service=jwt_token_service,
+        )
+
+    @provide(scope=Scope.REQUEST)
+    def provide_certificate_catalog_service(
+        self,
+        session: AsyncSession,
+        certificate_type_repository: CertificateTypeRepository,
+        student_roster_repository: StudentRosterRepository,
+    ) -> CertificateCatalogService:
+        return CertificateCatalogService(
+            session=session,
+            certificate_type_repository=certificate_type_repository,
+            student_roster_repository=student_roster_repository,
+        )
+
+    @provide(scope=Scope.REQUEST)
+    def provide_certificate_request_service(
+        self,
+        session: AsyncSession,
+        certificate_request_repository: CertificateRequestRepository,
+        certificate_request_event_repository: CertificateRequestEventRepository,
+        certificate_type_repository: CertificateTypeRepository,
+        student_roster_repository: StudentRosterRepository,
+    ) -> CertificateRequestService:
+        return CertificateRequestService(
+            session=session,
+            certificate_request_repository=certificate_request_repository,
+            certificate_request_event_repository=certificate_request_event_repository,
+            certificate_type_repository=certificate_type_repository,
+            student_roster_repository=student_roster_repository,
+        )
+
+    @provide(scope=Scope.REQUEST)
+    def provide_student_info_service(
+        self,
+        session: AsyncSession,
+        student_roster_repository: StudentRosterRepository,
+        student_info_block_repository: StudentInfoBlockRepository,
+    ) -> StudentInfoService:
+        return StudentInfoService(
+            session=session,
+            student_roster_repository=student_roster_repository,
+            student_info_block_repository=student_info_block_repository,
         )
 
 

@@ -110,10 +110,28 @@ async def auth_session_probe(
 
 @router.get("/me", response_model=AuthSessionDTO, summary="Текущий пользователь")
 async def auth_me(
+    request: Request,
     service: FromDishka[AuthService],
+    app_settings: FromDishka[Settings],
     current_user: User = CURRENT_USER_DEPENDENCY,
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(AUTH_BEARER_OPTIONAL)] = None,
 ) -> AuthSessionDTO:
-    """Текущая сессия: User из get_current_user (Bearer или cookie)."""
+    """
+    Текущая сессия: User из get_current_user (Bearer или cookie).
+
+    Параметры:
+    - **current_user** (User): пользователь из JWT.
+
+    Возвращает:
+    - **AuthSessionDTO**: роль, профиль студента при необходимости.
+    """
+    token = _extract_access_token(
+        request,
+        credentials,
+        settings_auth_cookie_name=app_settings.auth_cookie_name,
+    )
+    if token:
+        return await service.build_session_dto(current_user, token)
     return service.session_from_user(current_user)
 
 

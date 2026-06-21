@@ -41,7 +41,14 @@ class JwtTokenService:
         self._settings = settings
         self._algorithm = "HS256"
 
-    def issue_access_token(self, user_primary_key: int, max_user_id: int) -> IssuedAccessToken:
+    def issue_access_token(
+        self,
+        user_primary_key: int,
+        max_user_id: int,
+        *,
+        role: str = "dean_operator",
+        student_roster_pk: int | None = None,
+    ) -> IssuedAccessToken:
         now = datetime.now(UTC)
         iat = int(now.timestamp())
         ttl_seconds = self._settings.jwt_access_token_ttl_minutes * 60
@@ -51,6 +58,7 @@ class JwtTokenService:
         payload = {
             "sub": str(user_primary_key),
             "max_user_id": max_user_id,
+            "role": role,
             "iat": iat,
             "nbf": iat,
             "exp": exp,
@@ -58,6 +66,8 @@ class JwtTokenService:
             "iss": self._settings.jwt_issuer,
             "aud": self._settings.jwt_audience,
         }
+        if student_roster_pk is not None:
+            payload["student_roster_pk"] = student_roster_pk
         token = jwt.encode(
             payload,
             self._settings.jwt_secret,

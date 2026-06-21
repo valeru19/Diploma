@@ -1,15 +1,11 @@
 /**
- * Страница входа (/auth).
- *
- * В MAX: без поля initData — только «Загрузка…», затем авто POST /auth/max/init
- * и форма секретного ключа (если password_required) или вход в приложение.
- *
- * В обычном браузере: ручной initData для отладки.
+ * Страница входа (/auth): выбор контура (деканат / студент) и соответствующая форма.
  */
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 
 import { authInit, authWithPassword } from "@/api/auth";
+import { authStudent } from "@/api/studentAuth";
 import { useAuth } from "@/auth/AuthContext";
 import {
   clearLogoutManualLoginFlag,
@@ -20,84 +16,49 @@ import {
   readInitDataFromMax,
   waitForMaxInitData,
 } from "@/auth/maxWebApp";
+import { homePathForRole } from "@/auth/roleTypes";
 import { extractApiError } from "@/lib/errors";
 
-type Phase = "init" | "password";
+type AuthContour = "dean" | "student" | null;
+type Phase = "role" | "dean_flow" | "password" | "student_form";
 type MaxClientMode = "loading" | "in_max" | "browser";
-
-const AUTO_INIT_COOLDOWN_KEY = "max_auth_auto_init_cooldown_ms";
-
-function isAutoInitOnCooldown(): boolean {
-  const raw = sessionStorage.getItem(AUTO_INIT_COOLDOWN_KEY);
-  if (!raw) return false;
-  const until = Number.parseInt(raw, 10);
-  return Number.isFinite(until) && Date.now() < until;
-}
-
-function startAutoInitCooldown(ms = 60_000): void {
-  sessionStorage.setItem(AUTO_INIT_COOLDOWN_KEY, String(Date.now() + ms));
-}
 
 const COOKIE_SESSION_ERROR =
   "Сервер принял вход, но браузер не сохранил cookie сессии. Проверьте HTTPS, AUTH_COOKIE_SECURE и CORS на бэкенде.";
 
 export function AuthPage() {
+  const [contour, setContour] = useState<AuthContour>(null);
+  const [phase, setPhase] = useState<Phase>("role");
   const [initData, setInitData] = useState<string>(() => readInitDataFromMax());
-  const [phase, setPhase] = useState<Phase>("init");
-  const [password, setPassword] = useState<string>("");
+  const [password, setPassword] = useState("");
+  const [externalStudentId, setExternalStudentId] = useState("");
+  const [fullName, setFullName] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState<boolean>(false);
-  /** Сначала всегда loading — не показываем форму initData до проверки SDK. */
+  const [busy, setBusy] = useState(false);
   const [maxClientMode, setMaxClientMode] = useState<MaxClientMode>("loading");
-  const autoInitAttempted = useRef(false);
+  const deanInitAttempted = useRef(false);
   const [loggedOutHint, setLoggedOutHint] = useState(() => isLogoutManualLoginRequired());
 
-  useEffect(() => {
-    autoInitAttempted.current = false;
-  }, []);
-
-  const { markAuthenticated, isAuthenticated } = useAuth();
+  const { markAuthenticated, isAuthenticated, session } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
-  const from = (location.state as { from?: { pathname: string } } | null)?.from?.pathname ?? "/messages";
+  const from =
+    (location.state as { from?: { pathname: string } } | null)?.from?.pathname ??
+    homePathForRole(session?.role);
 
   const isInsideMax = maxClientMode === "in_max" || maxClientMode === "loading";
+  const resolveInitData = (): string => initData.trim() || readInitDataFromMax().trim();
 
-  const finishLogin = async (): Promise<boolean> => {
+  const finishLogin = async (targetPath?: string): Promise<boolean> => {
     const ok = await markAuthenticated();
     if (!ok) {
       setError(COOKIE_SESSION_ERROR);
-      startAutoInitCooldown();
-    } else {
-      clearLogoutManualLoginFlag();
-      setLoggedOutHint(false);
+      return false;
     }
-    return ok;
-  };
-
-  const resolveInitData = (): string => initData.trim() || readInitDataFromMax().trim();
-
-  const runAuthInit = async (raw: string): Promise<void> => {
-    const response = await authInit(raw.trim());
-    if (response.password_required) {
-      setPhase("password");
-      setError(null);
-    } else if (response.authenticated) {
-      await finishLogin();
-    }
-  };
-
-  const startAuthInit = async (raw: string): Promise<void> => {
-    setBusy(true);
-    setError(null);
-    try {
-      await runAuthInit(raw);
-    } catch (err: unknown) {
-      setError(extractApiError(err) ?? "Ошибка проверки initData");
-      startAutoInitCooldown(30_000);
-    } finally {
-      setBusy(false);
-    }
+    clearLogoutManualLoginFlag();
+    setLoggedOutHint(false);
+    navigate(targetPath ?? homePathForRole(session?.role), { replace: true });
+    return true;
   };
 
   useEffect(() => {
@@ -110,9 +71,7 @@ export function AuthPage() {
     let cancelled = false;
     void waitForMaxInitData().then((value) => {
       if (cancelled) return;
-      if (value) {
-        setInitData(value);
-      }
+      if (value) setInitData(value);
       setMaxClientMode(isMaxWebAppClient() || Boolean(value) ? "in_max" : "browser");
     });
     return () => {
@@ -120,70 +79,62 @@ export function AuthPage() {
     };
   }, []);
 
-  useEffect(() => {
-    if (
-      isAuthenticated ||
-      phase !== "init" ||
-      busy ||
-      autoInitAttempted.current ||
-      maxClientMode === "loading" ||
-      isAutoInitOnCooldown()
-    ) {
-      return;
+  const startDeanInit = async (raw: string) => {
+    setBusy(true);
+    setError(null);
+    try {
+      const response = await authInit(raw.trim());
+      if (response.password_required) {
+        setPhase("password");
+      } else if (response.authenticated) {
+        await finishLogin("/messages");
+      }
+    } catch (err: unknown) {
+      setError(extractApiError(err) ?? "Ошибка проверки initData");
+    } finally {
+      setBusy(false);
     }
-    if (maxClientMode === "browser" && isLogoutManualLoginRequired()) {
+  };
+
+  useEffect(() => {
+    if (phase !== "dean_flow" || contour !== "dean" || deanInitAttempted.current || busy) {
       return;
     }
     const raw = resolveInitData();
     if (!raw) {
       if (maxClientMode === "in_max") {
-        setError("Не удалось получить данные из MAX. Закройте и снова откройте мини-приложение из чата с ботом.");
+        setError("Не удалось получить данные из MAX. Перезапустите мини-приложение.");
       }
       return;
     }
-    autoInitAttempted.current = true;
-    void startAuthInit(raw);
-  }, [initData, phase, isAuthenticated, maxClientMode, busy]);
+    deanInitAttempted.current = true;
+    void startDeanInit(raw);
+  }, [phase, contour, maxClientMode, busy]);
 
-  const submitInitBrowser = async (event: FormEvent) => {
-    event.preventDefault();
-    clearLogoutManualLoginFlag();
-    setLoggedOutHint(false);
-    const raw = resolveInitData();
-    if (!raw) {
-      setError("initData пустой. Откройте mini app внутри MAX или вставьте initData вручную.");
-      return;
+  const selectContour = (next: AuthContour) => {
+    setContour(next);
+    setError(null);
+    deanInitAttempted.current = false;
+    if (next === "dean") {
+      setPhase("dean_flow");
+    } else {
+      setPhase("student_form");
     }
-    setInitData(raw);
-    autoInitAttempted.current = true;
-    await startAuthInit(raw);
-  };
-
-  const submitContinueInMax = async () => {
-    clearLogoutManualLoginFlag();
-    setLoggedOutHint(false);
-    const raw = resolveInitData();
-    if (!raw) {
-      setError("Не удалось получить данные из MAX. Перезапустите мини-приложение.");
-      return;
-    }
-    autoInitAttempted.current = true;
-    await startAuthInit(raw);
   };
 
   const submitPassword = async (event: FormEvent) => {
     event.preventDefault();
-    setError(null);
     const raw = resolveInitData();
     if (!raw) {
       setError("Сессия MAX недоступна. Перезапустите мини-приложение.");
       return;
     }
     setBusy(true);
+    setError(null);
     try {
       const response = await authWithPassword(raw, password);
       if (response.authenticated) {
-        await finishLogin();
+        await finishLogin("/messages");
       }
     } catch (err: unknown) {
       setError(extractApiError(err) ?? "Не удалось подтвердить пароль");
@@ -192,39 +143,66 @@ export function AuthPage() {
     }
   };
 
+  const submitStudent = async (event: FormEvent) => {
+    event.preventDefault();
+    const raw = resolveInitData();
+    if (!raw) {
+      setError("Сессия MAX недоступна. Перезапустите мини-приложение.");
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      await authStudent(raw, externalStudentId.trim(), fullName.trim());
+      await finishLogin("/student");
+    } catch (err: unknown) {
+      setError(extractApiError(err) ?? "Не удалось подтвердить данные обучающегося");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (phase === "role") {
+    return (
+      <div className="card card--auth">
+        <h2>Вход в MAX Broadcast</h2>
+        <p className="muted auth-hint">Выберите, как вы используете мини-приложение.</p>
+        <div className="row row--actions auth-role-actions">
+          <button type="button" className="secondary btn-hover-success" onClick={() => selectContour("dean")}>
+            Сотрудник деканата
+          </button>
+          <button type="button" className="secondary" onClick={() => selectContour("student")}>
+            Студент
+          </button>
+        </div>
+        {loggedOutHint && (
+          <p className="muted auth-hint auth-hint--logout">Вы вышли из учётной записи. Выберите контур снова.</p>
+        )}
+      </div>
+    );
+  }
+
   if (phase === "password") {
     return (
       <div className="card card--auth">
         <h2>Секретный ключ</h2>
-        <p className="muted auth-hint">Введите ключ доступа деканата для MAX Broadcast.</p>
+        <p className="muted auth-hint">Введите ключ доступа деканата.</p>
         <form onSubmit={submitPassword}>
           <label htmlFor="auth-password">Секретный ключ</label>
           <input
             id="auth-password"
             type="password"
-            placeholder="ключ доступа"
             value={password}
             onChange={(event) => setPassword(event.target.value)}
             autoFocus
           />
           <div className="row row--actions">
             <button type="submit" className="secondary btn-hover-success" disabled={busy || !password}>
-              {busy ? "Проверяем..." : "Войти"}
+              {busy ? "Проверяем…" : "Войти"}
             </button>
-            {!isInsideMax && (
-              <button
-                type="button"
-                className="secondary btn-hover-danger"
-                onClick={() => {
-                  setPhase("init");
-                  setPassword("");
-                  setError(null);
-                }}
-                disabled={busy}
-              >
-                Назад
-              </button>
-            )}
+            <button type="button" className="secondary" onClick={() => setPhase("role")} disabled={busy}>
+              Назад
+            </button>
           </div>
           {error && <div className="error">{error}</div>}
         </form>
@@ -232,63 +210,87 @@ export function AuthPage() {
     );
   }
 
-  if (isInsideMax) {
+  if (phase === "student_form") {
     return (
       <div className="card card--auth">
-        <h2>Вход в MAX Broadcast</h2>
-        {(maxClientMode === "loading" || busy) && !error && (
-          <p className="muted auth-hint" role="status">
-            {maxClientMode === "loading" ? "Подключение к MAX…" : "Проверка доступа…"}
-          </p>
-        )}
-        {loggedOutHint && !busy && (
+        <h2>Вход студента</h2>
+        <p className="muted auth-hint">Укажите данные как в зачётной книжке.</p>
+        {!isInsideMax && (
           <>
-            <p className="muted auth-hint auth-hint--logout">
-              Вы вышли из учётной записи. Нажмите «Продолжить», затем введите секретный ключ.
-            </p>
-            <div className="row row--actions">
-              <button
-                type="button"
-                className="secondary btn-hover-success"
-                disabled={busy}
-                onClick={() => void submitContinueInMax()}
-              >
-                {busy ? "Проверяем..." : "Продолжить"}
-              </button>
-            </div>
+            <label htmlFor="auth-init-data">initData (отладка)</label>
+            <textarea
+              id="auth-init-data"
+              value={initData}
+              onChange={(event) => setInitData(event.target.value)}
+              placeholder="initData"
+            />
           </>
         )}
-        {error && <div className="error">{error}</div>}
+        <form onSubmit={submitStudent}>
+          <label htmlFor="student-id">Номер зачётной книжки</label>
+          <input
+            id="student-id"
+            value={externalStudentId}
+            onChange={(event) => setExternalStudentId(event.target.value)}
+            required
+          />
+          <label htmlFor="student-name">ФИО</label>
+          <input
+            id="student-name"
+            value={fullName}
+            onChange={(event) => setFullName(event.target.value)}
+            required
+          />
+          <div className="row row--actions">
+            <button
+              type="submit"
+              className="secondary btn-hover-success"
+              disabled={busy || !externalStudentId.trim() || !fullName.trim()}
+            >
+              {busy ? "Проверяем…" : "Войти"}
+            </button>
+            <button type="button" className="secondary" onClick={() => setPhase("role")} disabled={busy}>
+              Назад
+            </button>
+          </div>
+          {error && <div className="error">{error}</div>}
+        </form>
       </div>
     );
   }
 
   return (
     <div className="card card--auth">
-      <h2>Авторизация в MAX Broadcast</h2>
-      <p className="muted auth-hint">
-        Отладка в браузере: вставьте initData из MAX или откройте мини-приложение в клиенте MAX.
-      </p>
-      {loggedOutHint && (
-        <p className="muted auth-hint auth-hint--logout">
-          Вы вышли из учётной записи. Войдите снова через initData и ключ деканата.
+      <h2>Вход сотрудника</h2>
+      {(maxClientMode === "loading" || busy) && !error && (
+        <p className="muted auth-hint" role="status">
+          {maxClientMode === "loading" ? "Подключение к MAX…" : "Проверка доступа…"}
         </p>
       )}
-      <form onSubmit={submitInitBrowser}>
-        <label htmlFor="auth-init-data">initData</label>
-        <textarea
-          id="auth-init-data"
-          value={initData}
-          onChange={(event) => setInitData(event.target.value)}
-          placeholder="initData"
-        />
-        <div className="row row--actions">
+      {!isInsideMax && (
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            void startDeanInit(resolveInitData());
+          }}
+        >
+          <label htmlFor="auth-init-data-dean">initData</label>
+          <textarea
+            id="auth-init-data-dean"
+            value={initData}
+            onChange={(event) => setInitData(event.target.value)}
+          />
           <button type="submit" className="secondary btn-hover-success" disabled={busy}>
-            {busy ? "Проверяем..." : "Продолжить"}
+            Продолжить
           </button>
-        </div>
-        {error && <div className="error">{error}</div>}
-      </form>
+        </form>
+      )}
+      <div className="row row--actions">
+        <button type="button" className="secondary" onClick={() => setPhase("role")} disabled={busy}>
+          Назад
+        </button>
+      </div>
+      {error && <div className="error">{error}</div>}
     </div>
   );
 }

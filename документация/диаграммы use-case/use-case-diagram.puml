@@ -1,0 +1,94 @@
+@startuml
+' Диаграмма вариантов использования (UML).
+' ГОСТ 19.701-90 (ЕСПД), ГОСТ Р ИСО/МЭК 19505-1 (UML 2).
+' На рисунке — только пользовательские акторы; внешние системы (API МАКС)
+' не выносятся на уровень use case — их роль описана в C4 и в сценариях.
+' Детализация — в README.md (таблица ВИ-0…ВИ-14).
+left to right direction
+
+skinparam shadowing false
+skinparam nodesep 40
+skinparam ranksep 48
+skinparam roundcorner 18
+
+skinparam usecase {
+  BackgroundColor #FFE8CC
+  BorderColor #8B4513
+  FontColor #333333
+  FontSize 14
+}
+skinparam actor {
+  BorderColor #333333
+  FontColor #333333
+  FontSize 13
+}
+skinparam rectangle {
+  BorderColor #2E7D32
+  BackgroundColor #FFFFFF
+  FontColor #1B5E20
+  FontSize 14
+  FontStyle bold
+}
+skinparam note {
+  BackgroundColor #FFF9C4
+  BorderColor #B8860B
+  FontSize 11
+}
+
+title Платформа цифровых сервисов и уведомлений деканата\nдиаграмма вариантов использования (UML)
+
+together {
+  actor "Сотрудник\nдеканата" as Dean <<Person>>
+  actor "Пользователь\n«студент»" as Student <<Person>>
+}
+
+rectangle "Платформа цифровых сервисов и уведомлений деканата" as System {
+
+  usecase "Организация массовой\nрассылки" as UC2
+  usecase "Обработка реестра\nобращений" as UC3
+  usecase "Аутентификация\nв мини-приложении" as UC1
+  usecase "Заказ документа" as UC4
+  usecase "Просмотр статуса\nи справочных сведений" as UC5
+  usecase "Проверка подписи\ninitData" as UC0
+
+  UC2 -[hidden]down- UC3
+  UC3 -[hidden]down- UC1
+  UC1 -[hidden]down- UC4
+  UC4 -[hidden]down- UC5
+}
+
+' Связи без пересечений: деканат — верхние варианты, студент — нижние.
+Dean --> UC2
+Dean --> UC3
+Dean --> UC1
+
+Student --> UC1
+Student --> UC4
+Student --> UC5
+
+' Общий шаг входа — один овал, без дублирования сценариев.
+UC1 ..> UC0 : <<include>>
+
+note right of UC2
+  **Состав сценария:**
+  • каталог сообщений и бесед
+  • постановка в очередь
+  • журнал доставки
+  • доставка в беседы МАКС
+end note
+
+note right of UC3
+  **Состав сценария:**
+  • реестр обращений
+  • смена статуса
+  • оповещения в МАКС
+  • редактирование справочных сведений
+end note
+
+note left of UC1
+  **Ветвление по роли:**
+  • сотрудник — пароль подразделения
+  • студент — зачётная книжка и ФИО
+end note
+
+@enduml

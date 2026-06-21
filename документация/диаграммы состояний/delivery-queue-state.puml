@@ -1,0 +1,40 @@
+@startuml
+' Диаграмма состояний элемента очереди доставки (таблица 11 отчёта).
+' Один элемент очереди = пара «сообщение — беседа».
+hide empty description
+skinparam shadowing false
+skinparam state {
+  BackgroundColor #EAF2FB
+  BorderColor #2C6FB5
+  FontColor #14334D
+  ArrowColor #2C6FB5
+}
+
+title Жизненный цикл элемента очереди доставки
+
+state "Ожидает" as waiting : строка создана, время не наступило
+state "Готова к захвату" as ready : время отправки наступило
+state "В очереди задач" as queued : задача поставлена в Celery
+state "В работе" as running : worker выполняет отправку
+state "Доставлено" as done : сообщение принято MAX
+state "Ошибка" as failed : сбой, возможен повтор
+state "Отменено" as cancelled : снято оператором до отправки
+
+[*] --> waiting : постановка через API (scheduled_at)
+
+waiting --> ready : наступило время отправки
+waiting --> cancelled : оператор отменил
+
+ready --> queued : диспетчер beat захватил\n(FOR UPDATE SKIP LOCKED)
+queued --> running : worker взял задачу
+
+running --> done : MAX принял сообщение
+running --> failed : сбой API / вложения
+
+failed --> queued : повтор\n(экспоненциальная задержка)
+failed --> [*] : исчерпан лимит попыток
+
+done --> [*] : запись в broadcast_logs
+cancelled --> [*]
+
+@enduml

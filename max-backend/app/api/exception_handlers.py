@@ -20,6 +20,10 @@ from app.api.services.message_service import (
     MessageDeleteForbiddenException,
 )
 from app.core.exceptions import (
+    CertificateRequestDuplicateException,
+    ContingentMismatchException,
+    ForbiddenException,
+    InvalidCertificateOrderException,
     MaxPlatformUnavailableException,
     NotFoundException,
     SessionProbeDisabledException,
@@ -86,6 +90,40 @@ def register_exception_handlers(app: FastAPI) -> None:
         return JSONResponse(
             status_code=status.HTTP_403_FORBIDDEN,
             content={"detail": "Требуется подтверждение пароля деканата"},
+        )
+
+    @app.exception_handler(ContingentMismatchException)
+    async def contingent_mismatch_handler(
+        _request: Request, _exc: ContingentMismatchException
+    ) -> JSONResponse:
+        return JSONResponse(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            content={"detail": "Не удалось подтвердить данные обучающегося"},
+        )
+
+    @app.exception_handler(CertificateRequestDuplicateException)
+    async def certificate_duplicate_handler(
+        _request: Request, _exc: CertificateRequestDuplicateException
+    ) -> JSONResponse:
+        return JSONResponse(
+            status_code=status.HTTP_409_CONFLICT,
+            content={"detail": "Активная заявка этого вида уже существует"},
+        )
+
+    @app.exception_handler(InvalidCertificateOrderException)
+    async def invalid_certificate_order_handler(
+        _request: Request, _exc: InvalidCertificateOrderException
+    ) -> JSONResponse:
+        return JSONResponse(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            content={"detail": "Некорректные параметры заказа справки"},
+        )
+
+    @app.exception_handler(ForbiddenException)
+    async def forbidden_handler(_request: Request, exc: ForbiddenException) -> JSONResponse:
+        return JSONResponse(
+            status_code=status.HTTP_403_FORBIDDEN,
+            content={"detail": exc.detail},
         )
 
     @app.exception_handler(InvalidAuthorException)

@@ -1,4 +1,4 @@
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, ClassVar
 
 from sqlalchemy import ForeignKey, Integer, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -13,7 +13,7 @@ if TYPE_CHECKING:
 class MessageMediaLink(Base):
     """Связь сообщения с одним или несколькими MediaAsset (порядок в sort_order)."""
 
-    __tablename__ = "message_media_links"
+    __tablename__: ClassVar[str] = "message_media_links"
     __table_args__ = (
         UniqueConstraint("message_primary_key", "media_asset_id", name="uq_message_media_links_pair"),
     )

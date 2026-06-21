@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.dto.auth import AuthSessionDTO, MaxInitAuthResponseDTO
 from app.core.config import Settings
+from app.core.enums import UserRole
 from app.core.request_context import set_current_user_id
 from app.core.jwt_token_service import IssuedAccessToken, JwtTokenError, JwtTokenService
 from app.core.exceptions import NotFoundException
@@ -28,6 +29,7 @@ from app.repositories.auth_user_cache_repository import (
     CachedUserRecord,
     user_to_cache_fields,
 )
+from app.repositories.student_roster_repository import StudentRosterRepository
 from app.repositories.user_repository import UserRepository
 
 logger = logging.getLogger(__name__)
@@ -66,6 +68,7 @@ class AuthService:
         token_revocation_store: TokenRevocationStore,
         password_attempt_guard: PasswordAttemptGuard,
         auth_user_cache_repository: AuthUserCacheRepository,
+        student_roster_repository: StudentRosterRepository,
     ) -> None:
         self._session = session
         self._user_repository = user_repository
@@ -74,6 +77,7 @@ class AuthService:
         self._revocation = token_revocation_store
         self._password_guard = password_attempt_guard
         self._user_cache = auth_user_cache_repository
+        self._student_roster_repository = student_roster_repository
 
     async def get_current_user(self, token: str) -> User:
         """
@@ -107,8 +111,10 @@ class AuthService:
             )
 
         user_primary_key = int(payload["sub"])
+        role = payload.get("role", UserRole.DEAN_OPERATOR)
         user = await self._load_user_fast_path(user_primary_key)
-        self._ensure_user_is_active(user)
+        if role != UserRole.STUDENT:
+            self._ensure_user_is_active(user)
         set_current_user_id(user.primary_key)
         return user
 
@@ -260,6 +266,34 @@ class AuthService:
         await self._refresh_user_cache(updated_user)
         return self._issue_token(updated_user)
 
+    async def build_session_dto(self, user: User, token: str) -> AuthSessionDTO:
+        """Собирает DTO сессии, подгружая профиль студента при необходимости."""
+        payload = self._jwt.decode_access_token(token)
+        role = payload.get("role", UserRole.DEAN_OPERATOR)
+        student_roster_pk = payload.get("student_roster_pk")
+        full_name: str | None = None
+        study_group: str | None = None
+        roster_pk_value = int(student_roster_pk) if isinstance(student_roster_pk, int) else None
+        if role == UserRole.STUDENT and roster_pk_value is not None:
+            roster = await self._student_roster_repository.get_by_id(
+                self._session,
+                roster_pk_value,
+                raise_if_not_found=False,
+            )
+            if roster is not None:
+                full_name = roster.full_name
+                study_group = roster.study_group
+        return AuthSessionDTO(
+            authenticated=True,
+            user_primary_key=user.primary_key,
+            max_user_id=user.max_user_id,
+            is_admin=self._settings.is_admin_max_user_id(user.max_user_id),
+            role=str(role),
+            student_roster_pk=roster_pk_value,
+            full_name=full_name,
+            study_group=study_group,
+        )
+
     def session_from_user(self, user: User) -> AuthSessionDTO:
         """DTO сессии для GET /auth/max/me (без повторного обращения к БД)."""
         return AuthSessionDTO(
@@ -267,6 +301,7 @@ class AuthService:
             user_primary_key=user.primary_key,
             max_user_id=user.max_user_id,
             is_admin=self._settings.is_admin_max_user_id(user.max_user_id),
+            role=UserRole.DEAN_OPERATOR,
         )
 
     async def revoke_access_token(self, access_token: str) -> None:
@@ -288,6 +323,10 @@ class AuthService:
             return
 
         await self._revocation.revoke(jti, exp)
+
+        role = payload.get("role", UserRole.DEAN_OPERATOR)
+        if role == UserRole.STUDENT:
+            return
 
         if not isinstance(sub, str) or not sub.isdigit():
             return
@@ -353,4 +392,5 @@ class AuthService:
         return self._jwt.issue_access_token(
             user_primary_key=user.primary_key,
             max_user_id=user.max_user_id,
+            role=UserRole.DEAN_OPERATOR,
         )

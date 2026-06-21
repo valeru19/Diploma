@@ -7,7 +7,9 @@ import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 
 import { useAuth } from "@/auth/AuthContext";
 import { AppBrand } from "@/components/AppBrand";
+import { NavLinkBadge } from "@/components/NavLinkBadge";
 import { ThemeToggle } from "@/components/ThemeToggle";
+import { useAcceptedCertificateRequestCount } from "@/hooks/useCertificateRequestNavBadge";
 
 /** Пороги скролла: скрыть шапку при прокрутке вниз, показать при вверх или у верха страницы. */
 const SCROLL_DOWN_HIDE_DELTA = 10;
@@ -15,9 +17,14 @@ const SCROLL_UP_SHOW_DELTA = 8;
 const SCROLL_TOP_ALWAYS_SHOW = 32;
 
 export default function App() {
-  const { isAuthenticated, logout } = useAuth();
+  const { isAuthenticated, logout, session } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
+  const isDean = session?.role !== "student";
+  const acceptedCertificateCount = useAcceptedCertificateRequestCount(
+    isAuthenticated && isDean,
+    location.pathname,
+  );
   const headerRef = useRef<HTMLElement>(null);
   const lastScrollY = useRef(0);
   const frameLock = useRef(false);
@@ -98,6 +105,13 @@ export default function App() {
             </NavLink>
             <NavLink to="/deliveries/history" className={({ isActive }) => (isActive ? "active" : "")}>
               История отправки
+            </NavLink>
+            <NavLink to="/certificate-requests" className={({ isActive }) => (isActive ? "active" : "")}>
+              Заявки на справки
+              <NavLinkBadge
+                count={acceptedCertificateCount}
+                ariaLabel={`Новых заявок: ${acceptedCertificateCount}`}
+              />
             </NavLink>
           </nav>
           <div className="app-header__actions">

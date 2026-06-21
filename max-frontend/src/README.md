@@ -339,6 +339,16 @@ React-контекст, хранящий состояние сессии и пр
 `broadcast_logs` в человекочитаемую подпись (`delivery_worker` → «Очередь доставки`, `web` →
 «Веб-интерфейс» и т. д.). Используется на странице «История отправки».
 
+### `lib/certificateLabels.ts` и `lib/certificateRequestEvents.ts`
+
+Подписи статусов заявок на справки, склонение «экземпляр», CSS-классы карточек, форма «Справки с
+места учебы». `notifyCertificateRequestsChanged()` — событие для пересчёта бейджей в шапке.
+
+### `hooks/useCertificateRequestNavBadge.ts`
+
+Счётчики «Принята» (деканат) и «Готова к выдаче» (студент) в навигации; опрос API и реакция на
+`notifyCertificateRequestsChanged()`.
+
 ### `lib/messageDisplay.ts` и `lib/text.ts` — подписи сообщений
 
 - `text.ts`: `messagePreview(text, maxChars)` — короткий предпросмотр текста (схлопывает пробелы,
@@ -408,6 +418,15 @@ SVG-логотип (шапочка + молния с градиентом) и т
 CSS-трансформаций на области страницы. Имеет фазы появления/ухода, автоскрытие по тайм-ауту и
 скрытие при действии пользователя.
 
+### `components/NavLinkBadge.tsx` — счётчик в пункте меню
+
+Красный круг с числом в правом верхнем углу ссылки навигации (заявки «Принята» / «Готова к выдаче»).
+
+### `components/CertificateRequestCard.tsx` — карточка заявки на справку
+
+Общий UI для деканата и студента; заливка по статусу, форма справки с места учебы, опциональные
+`actions` (деканат) и `showSubmittedAt` (студент).
+
 ---
 
 ## 7. Каталог `theme/` — оформление
@@ -435,6 +454,12 @@ React-контекст и провайдер `ThemeProvider`, хранящие �
 Каждая страница отвечает за один раздел: держит локальное состояние, рисует UI и вызывает функции
 из `api/*`. Разбор ошибок везде идёт через `extractApiError`, а показ — через `PageErrorToast`.
 
+### Контур обучающегося (`layouts/StudentAppShell.tsx`, `pages/student/*`)
+
+- **`StudentAppShell`** — шапка с навигацией, бейдж «Готова к выдаче» на «Мои заявки».
+- **`CertificateOrderPage`** (`/student/order`) — заказ справки (каталог, вариант, до 4 экз.).
+- **`MyCertificateRequestsPage`** (`/student/requests`) — список заявок (`CertificateRequestCard`).
+
 ### `pages/AuthPage.tsx` — вход (`/auth`)
 
 Самый сложный по сценариям экран. Определяет режим клиента (`loading` → `in_max` / `browser`) и
@@ -450,6 +475,12 @@ React-контекст и провайдер `ThemeProvider`, хранящие �
   ошибках.
 - После успешного входа вызывает `markAuthenticated()` и при неудаче с cookie показывает
   диагностическую подсказку (`COOKIE_SESSION_ERROR`: проверьте HTTPS, `AUTH_COOKIE_SECURE`, CORS).
+
+### `pages/dean/CertificateRequestsPage.tsx` — заявки на справки (`/certificate-requests`)
+
+Реестр заявок. Смена статуса обновляет одну карточку по ответу `PATCH` (без полной перезагрузки
+списка — прокрутка не сбрасывается). Карточки — `CertificateRequestCard`, бейдж в шапке —
+`useAcceptedCertificateRequestCount`.
 
 ### `pages/MessagesPage.tsx` — сообщения (`/messages`)
 
